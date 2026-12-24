@@ -1,0 +1,146 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  normalizeSymbol,
+  toYahooTicker,
+  computeFIFO,
+  calculatePortfolio,
+} from '../public/js/calc.js';
+
+test('Symbol normalization strips NSE series suffixes and maps exchange', () => {
+  assert.equal(normalizeSymbol(' reliance-eq '), 'RELIANCE');
+  assert.equal(normalizeSymbol('TCS-BE'), 'TCS');
+  assert.equal(normalizeSymbol('INFY-SM'), 'INFY');
+  assert.equal(toYahooTicker('reliance-eq', 'NSE'), 'RELIANCE.NS');
+  assert.equal(toYahooTicker('tcs', 'BSE'), 'TCS.BO');
+});
+
+test('FIFO handles multiple buy lots, partial sells, and fees accurately', () => {
+  const trades = [
+    {
+      id: '1',
+      symbol: 'RELIANCE',
+      exchange: 'NSE',
+      trade_type: 'BUY',
+      quantity: 10,
+      price: 2000,
+      fees: 20, // ₹2/share
+      trade_date: '2025-01-01',
+    },
+    {
+      id: '2',
+      symbol: 'RELIANCE',
+      exchange: 'NSE',
+      trade_type: 'BUY',
+      quantity: 10,
+      price: 2200,
+      fees: 40, // ₹4/share
+      trade_date: '2025-01-05',
+    },
+    {
+      id: '3',
+      symbol: 'RELIANCE',
+      exchange: 'NSE',
+      trade_type: 'SELL',
+      quantity: 15,
+      price: 2500,
+      fees: 30, // ₹2/share
+      trade_date: '2025-01-10',
+    },
+  ];
+
+  const { holdings, annotatedTrades, totalRealizedPnL, totalUnallocatedFees } = computeFIFO(trades);
+
+  // Lot 1 (10 @ 2000): profit = (2500 - 2000)*10 - 20 (buy fee) - 20 (sell fee) = 4960
+  // Lot 2 (5 @ 2200): profit = (2500 - 2200)*5 - 20 (half buy fee) - 10 (sell fee) = 1470
+  // Total realized = 6430
+  assert.equal(totalRealizedPnL, 6430);
+  // Remaining: 5 shares of Lot 2 @ 2200, unallocated buy fee = 20
+  assert.equal(holdings.length, 1);
+  assert.equal(holdings[0].openQty, 5);
+  assert.equal(holdings[0].avgBuyPrice, 2200);
+  assert.equal(holdings[0].investedValue, 11000);
+  assert.equal(totalUnallocatedFees, 20);
+
+  const sellTrade = annotatedTrades.find((t) => t.id === '3');
+  assert.equal(sellTrade.realizedPnL, 6430);
+});
+
+test('Zero-capital edge case does not produce NaN or Infinity', () => {
+  const { kpis } = calculatePortfolio({
+    trades: [],
+    capitalLedger: [],
+    priceCache: [],
+    positionRisk: [],
+  });
+
+  assert.equal(kpis.netCapital, 0);
+  assert.equal(kpis.totalAccountValue, 0);
+  assert.equal(kpis.accountGrowthPct, 0);
+  assert.equal(kpis.totalPortfolioRiskPct, 0);
+  assert.equal(kpis.breachedPositionsCount, 0);
+  assert.equal(Number.isNaN(kpis.accountGrowthPct), false);
+});
+
+test('1.2% risk cap boundary: exact 1.2% is NOT flagged, above 1.2% IS flagged', () => {
+  // Account value = ₹1,00,000 => 1.2% cap = ₹1,200
+  const capitalLedger = [{ entry_type: 'DEPOSIT', amount: 100000 }];
+  const trades = [
+    {
+      id: 'b1',
+      symbol: 'TCS',
+      exchange: 'NSE',
+      trade_type: 'BUY',
+      quantity: 10,
+      price: 3000,
+      fees: 0,
+      trade_date: '2025-02-01',
+    },
+    {
+      id: 'b2',
+      symbol: 'INFY',
+      exchange: 'NSE',
+      trade_type: 'BUY',
+      quantity: 10,
+      price: 1500,
+      fees: 0,
+      trade_date: '2025-02-01',
+    },
+  ];
+  const priceCache = [
+    { symbol: 'TCS.NS', ltp: 3000, prev_close: 3000 },
+    { symbol: 'INFY.NS', ltp: 1500, prev_close: 1500 },
+  ];
+  // Total account value = 1,00,000. 1.2% = 1,200.
+  // TCS: 10 * 120 = 1,200 (exact 1.2% -> NOT breached)
+  // INFY: 10 * 120.01 = 1,200.10 (> 1.2% -> breached)
+  const positionRisk = [
+    { symbol: 'TCS', exchange: 'NSE', risk_per_share: 120 },
+    { symbol: 'INFY', exchange: 'NSE', risk_per_share: 120.01 },
+  ];
+
+  const { holdings, kpis } = calculatePortfolio({
+    trades,
+    capitalLedger,
+    priceCache,
+    positionRisk,
+  });
+
+  const tcs = holdings.find((h) => h.symbol === 'TCS');
+  const infy = holdings.find((h) => h.symbol === 'INFY');
+
+  assert.equal(kpis.totalAccountValue, 100000);
+  assert.equal(kpis.maxAllowedRiskPerStock, 1200);
+
+  assert.equal(tcs.totalRisk, 1200);
+  assert.equal(tcs.riskPctOfAccount, 1.2);
+  assert.equal(tcs.isRiskBreached, false);
+  assert.equal(tcs.excessRisk, 0);
+
+  assert.ok(Math.abs(infy.totalRisk - 1200.1) < 1e-6);
+  assert.equal(infy.isRiskBreached, true);
+  assert.ok(Math.abs(infy.excessRisk - 0.1) < 1e-6);
+
+  assert.equal(kpis.breachedPositionsCount, 1);
+  assert.ok(Math.abs(kpis.totalPortfolioRisk - 2400.1) < 1e-6);
+});

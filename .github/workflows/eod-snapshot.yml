@@ -1,0 +1,30 @@
+name: Daily EOD Portfolio Snapshot
+
+on:
+  schedule:
+    # 3:45 PM IST (10:15 UTC), Monday to Friday
+    - cron: '15 10 * * 1-5'
+  workflow_dispatch:
+
+jobs:
+  eod-snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run EOD Snapshot & Price Refresh
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          OWNER_USER_ID: ${{ secrets.OWNER_USER_ID }}
+        run: node scripts/eod-snapshot.mjs
