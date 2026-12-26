@@ -300,7 +300,7 @@ export function renderPortfolioView(
       <div class="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Open Holdings (${holdings.length})</h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Click any row to view entries &amp; exits · Enter Risk in ₹ per share (&gt; 1.2% flagged red).</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Click any row to view entries &amp; exits · Enter Current SL (₹); positions with risk &gt; 1.2% are flagged red.</p>
         </div>
         <button id="btn-portfolio-add-trade" type="button"
           class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-sm">
@@ -327,7 +327,7 @@ export function renderPortfolioView(
                 <th class="py-3 px-3 text-right cursor-pointer select-none" data-sort="investedValue">Invested ${sortIcon('investedValue')}</th>
                 <th class="py-3 px-3 text-right cursor-pointer select-none" data-sort="currentValue">Current ${sortIcon('currentValue')}</th>
                 <th class="py-3 px-3 text-right cursor-pointer select-none" data-sort="unrealizedPnL">Unrealized P&amp;L ${sortIcon('unrealizedPnL')}</th>
-                <th class="py-3 px-3 text-right">Risk in ₹</th>
+                <th class="py-3 px-3 text-right">Current SL (₹)</th>
                 <th class="py-3 px-3 text-right cursor-pointer select-none" data-sort="totalRisk">Total Risk ${sortIcon('totalRisk')}</th>
                 <th class="py-3 px-4 text-right">Actions</th>
               </tr>
@@ -369,12 +369,12 @@ export function renderPortfolioView(
                     </td>
                     <td class="py-3 px-3 text-right">
                       <input type="number" step="0.05" min="0"
-                        value="${h.riskPerShare ? h.riskPerShare : ''}"
-                        placeholder="0.00"
+                        value="${h.currentSL ? h.currentSL : ''}"
+                        placeholder="SL ₹"
                         data-risk-symbol="${escapeHtml(h.symbol)}"
                         data-risk-exchange="${escapeHtml(h.exchange)}"
-                        data-prev-risk="${h.riskPerShare}"
-                        aria-label="Risk per share in INR for ${escapeHtml(h.symbol)}"
+                        data-prev-risk="${h.currentSL}"
+                        aria-label="Current SL in INR for ${escapeHtml(h.symbol)}"
                         class="risk-input no-spinner w-24 text-right tabular-nums px-2 py-1 text-sm rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
                     </td>
                     <td class="py-3 px-3 text-right tabular-nums ${riskCellClass}" title="${escapeHtml(breachTooltip)}">
@@ -451,13 +451,13 @@ export function renderPortfolioView(
                 <!-- Dedicated Risk Strip -->
                 <div class="flex items-center justify-between gap-3 pt-1">
                   <label class="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-                    <span class="font-medium whitespace-nowrap">Risk ₹/sh:</span>
+                    <span class="font-medium whitespace-nowrap">Current SL ₹:</span>
                     <input type="number" step="0.05" min="0"
-                      value="${h.riskPerShare ? h.riskPerShare : ''}"
-                      placeholder="0.00"
+                      value="${h.currentSL ? h.currentSL : ''}"
+                      placeholder="SL ₹"
                       data-risk-symbol="${escapeHtml(h.symbol)}"
                       data-risk-exchange="${escapeHtml(h.exchange)}"
-                      data-prev-risk="${h.riskPerShare}"
+                      data-prev-risk="${h.currentSL}"
                       class="risk-input no-spinner w-24 text-right tabular-nums px-2 py-1.5 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
                   </label>
                   <div class="px-2.5 py-1 rounded-lg text-xs tabular-nums ${riskBadgeClass}"

@@ -396,7 +396,8 @@ export function calculatePortfolio({
   let breachedPositionsCount = 0;
 
   const holdingsWithRisk = valuedHoldings.map((h) => {
-    const riskPerShare = riskMap.get(h.symbol) ?? 0;
+    const currentSL = riskMap.get(h.symbol) ?? 0;
+    const riskPerShare = currentSL > 0 ? Math.max(0, h.ltp - currentSL) : 0;
     const totalRisk = h.openQty * riskPerShare;
     const riskPctOfAccount = totalAccountValue > 0 ? (totalRisk / totalAccountValue) * 100 : 0;
     const isRiskBreached =
@@ -410,6 +411,7 @@ export function calculatePortfolio({
 
     return {
       ...h,
+      currentSL,
       riskPerShare,
       totalRisk,
       riskPctOfAccount,

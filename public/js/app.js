@@ -158,9 +158,9 @@ async function handleRiskSave(symbol, exchange, riskPerShare) {
 
   try {
     await upsertPositionRisk(state.user.id, symbol, exchange, riskPerShare);
-    showToast(`Saved risk for ${symbol}`);
+    showToast(`Saved SL for ${symbol}`);
   } catch (err) {
-    showToast(`Failed to save risk: ${err.message}`, true);
+    showToast(`Failed to save SL: ${err.message}`, true);
   }
 }
 
