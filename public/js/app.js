@@ -1,4 +1,9 @@
-import { calculatePortfolio, formatINR, normalizeSymbol } from './calc.js';
+import {
+  calculatePortfolio,
+  estimateDeliveryFees,
+  formatINR,
+  normalizeSymbol,
+} from './calc.js';
 import { getCurrentUser, signIn, signOut, onAuthChange } from './auth.js';
 import {
   fetchAllUserData,
@@ -27,6 +32,7 @@ const state = {
   lastPriceRefresh: null,
   pendingImport: null,
   editingHoldingQty: 0,
+  feesManuallyEdited: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -229,6 +235,7 @@ function updateSellAllButtonVisibility() {
 function openTradeModal(trade = null, presetHolding = null) {
   const modal = $('modal-trade');
   state.editingHoldingQty = presetHolding ? presetHolding.openQty : 0;
+  state.feesManuallyEdited = Boolean(trade && Number(trade.fees) > 0);
 
   if (presetHolding) {
     $('trade-modal-title').textContent = `Update ${presetHolding.symbol} Position`;
@@ -281,6 +288,16 @@ function updateTradeTotalPreview() {
   const qty = Number($('trade-qty').value) || 0;
   const price = Number($('trade-price').value) || 0;
   $('trade-total-preview').textContent = formatINR(qty * price);
+
+  if (!state.feesManuallyEdited) {
+    const estimated = estimateDeliveryFees({
+      tradeType: $('trade-type').value,
+      exchange: $('trade-exchange').value,
+      quantity: qty,
+      price,
+    });
+    $('trade-fees').value = String(estimated);
+  }
 }
 
 async function handleTradeSubmit(e) {
@@ -658,7 +675,14 @@ async function bootstrap() {
   $('trade-form').addEventListener('submit', handleTradeSubmit);
   $('trade-qty').addEventListener('input', updateTradeTotalPreview);
   $('trade-price').addEventListener('input', updateTradeTotalPreview);
-  $('trade-type').addEventListener('change', updateSellAllButtonVisibility);
+  $('trade-exchange').addEventListener('change', updateTradeTotalPreview);
+  $('trade-fees').addEventListener('input', () => {
+    state.feesManuallyEdited = true;
+  });
+  $('trade-type').addEventListener('change', () => {
+    updateSellAllButtonVisibility();
+    updateTradeTotalPreview();
+  });
   $('btn-sell-all').addEventListener('click', () => {
     if (state.editingHoldingQty > 0) {
       $('trade-qty').value = String(Number(state.editingHoldingQty.toFixed(4)));

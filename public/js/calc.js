@@ -58,6 +58,34 @@ export function formatPct(value) {
 }
 
 /**
+ * Estimate Zerodha Equity Delivery taxes & charges (STT, Stamp Duty / DP, Exchange Txn, SEBI, GST).
+ * @param {Object} params
+ * @param {'BUY'|'SELL'} params.tradeType
+ * @param {'NSE'|'BSE'} [params.exchange='NSE']
+ * @param {number} params.quantity
+ * @param {number} params.price
+ * @returns {number}
+ */
+export function estimateDeliveryFees({ tradeType, exchange = 'NSE', quantity, price }) {
+  const qty = Number(quantity) || 0;
+  const px = Number(price) || 0;
+  const turnover = qty * px;
+  if (!(turnover > 0)) return 0;
+
+  const isBSE = String(exchange || 'NSE').toUpperCase() === 'BSE';
+  const isSell = String(tradeType || 'BUY').toUpperCase() === 'SELL';
+
+  const stt = Math.round(turnover * 0.001); // 0.1% rounded to nearest rupee
+  const txnCharge = turnover * (isBSE ? 0.0000375 : 0.0000307); // 0.00307% NSE, 0.00375% BSE
+  const sebiFee = turnover * 0.000001; // 0.0001%
+  const gst = (txnCharge + sebiFee) * 0.18; // 18% on Txn + SEBI
+  const stampDuty = isSell ? 0 : Math.round(turnover * 0.00015); // 0.015% rounded to nearest rupee on BUY
+  const dpCharge = isSell ? 15.34 : 0; // ₹15.34 on SELL
+
+  return Number((stt + stampDuty + txnCharge + sebiFee + gst + dpCharge).toFixed(2));
+}
+
+/**
  * Run FIFO matching on trades (grouped by symbol across NSE/BSE) to compute:
  * - Open holdings (with all entries/exits attached)
  * - Closed trades summary for Tradebook View (only symbols with openQty === 0)

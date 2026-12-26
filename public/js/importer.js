@@ -1,4 +1,4 @@
-import { normalizeSymbol } from './calc.js';
+import { normalizeSymbol, estimateDeliveryFees } from './calc.js';
 
 /**
  * Normalize a header cell for matching.
@@ -221,7 +221,7 @@ export function parseZerodhaRows(rows, options = {}) {
       trade_type: rawType,
       quantity,
       price,
-      fees: 0,
+      fees: estimateDeliveryFees({ tradeType: rawType, exchange, quantity, price }),
       trade_date: tradeDate,
       executed_at: executedAt,
       source: 'ZERODHA_TRADEBOOK',

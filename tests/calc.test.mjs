@@ -5,6 +5,7 @@ import {
   toYahooTicker,
   computeFIFO,
   calculatePortfolio,
+  estimateDeliveryFees,
 } from '../public/js/calc.js';
 
 test('Symbol normalization strips NSE series suffixes and maps exchange', () => {
@@ -211,4 +212,32 @@ test('Closed symbol across NSE/BSE leaves holdings and moves strictly to closedT
   assert.equal(closed.totalValue, 14000);
   assert.equal(closed.realizedPnL, 1500);
   assert.equal(closed.legs.length, 3);
+});
+
+test('estimateDeliveryFees matches Zerodha NSE equity delivery rates', () => {
+  const buyFee = estimateDeliveryFees({
+    tradeType: 'BUY',
+    exchange: 'NSE',
+    quantity: 100,
+    price: 1000,
+  });
+  const sellFee = estimateDeliveryFees({
+    tradeType: 'SELL',
+    exchange: 'NSE',
+    quantity: 100,
+    price: 1000,
+  });
+
+  assert.equal(buyFee, 118.74);
+  assert.equal(sellFee, 119.08);
+
+  // 50 * 222.90 = 11,145 -> STT = round(11.145) = 11, Stamp = round(1.67175) = 2
+  assert.equal(
+    estimateDeliveryFees({ tradeType: 'BUY', exchange: 'NSE', quantity: 50, price: 222.9 }),
+    13.42
+  );
+  assert.equal(
+    estimateDeliveryFees({ tradeType: 'SELL', exchange: 'NSE', quantity: 50, price: 222.9 }),
+    26.76
+  );
 });
