@@ -4,6 +4,7 @@ import {
   fetchAllUserData,
   saveTrade,
   deleteTrade,
+  deleteTradesForSymbol,
   importTradesBatch,
   addCapitalEntry,
   deleteCapitalEntry,
@@ -25,9 +26,18 @@ const state = {
   portfolio: null,
   lastPriceRefresh: null,
   pendingImport: null,
+  editingHoldingQty: 0,
 };
 
 const $ = (id) => document.getElementById(id);
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
 function showToast(message, isError = false) {
   const toast = $('toast');
@@ -88,7 +98,6 @@ function renderActiveView() {
   portfolioEl.classList.toggle('hidden', !isPortfolio);
   tradebookEl.classList.toggle('hidden', isPortfolio);
 
-  // Update desktop & mobile tab active styles
   document.querySelectorAll('[data-nav-tab]').forEach((btn) => {
     const active = btn.dataset.navTab === state.activeTab;
     if (btn.classList.contains('desktop-tab')) {
@@ -112,16 +121,15 @@ function renderActiveView() {
       snapshots: state.snapshots,
       onRiskSave: handleRiskSave,
       onOpenCapitalModal: openCapitalModal,
+      onAddTrade: () => openTradeModal(null),
+      onEditHolding: openEditHoldingModal,
+      onViewHoldingHistory: (symbol) => openHistoryModal(symbol, 'holding'),
     });
   } else {
     renderTradebookView(tradebookEl, {
-      annotatedTrades: state.portfolio.annotatedTrades,
-      onAddTrade: () => openTradeModal(null),
-      onEditTrade: (id) => {
-        const trade = state.trades.find((t) => t.id === id);
-        if (trade) openTradeModal(trade);
-      },
-      onDeleteTrade: handleDeleteTrade,
+      closedTrades: state.portfolio.closedTrades,
+      onViewClosedHistory: (symbol) => openHistoryModal(symbol, 'closed'),
+      onDeleteClosedTrade: handleDeleteClosedTrade,
       onOpenImport: openImportModal,
       onOpenCapital: openCapitalModal,
     });
@@ -129,7 +137,6 @@ function renderActiveView() {
 }
 
 async function handleRiskSave(symbol, exchange, riskPerShare) {
-  // Optimistic update in local state
   const idx = state.positionRisk.findIndex(
     (r) => normalizeSymbol(r.symbol) === symbol && r.exchange === exchange
   );
@@ -170,7 +177,6 @@ async function loadDataAndRender({ forcePrices = false } = {}) {
     recomputePortfolio();
     renderActiveView();
 
-    // Fetch live prices if needed (2-minute throttle unless forcePrices=true)
     const openTickers = state.portfolio.holdings.map((h) => h.ticker);
     if (openTickers.length > 0) {
       const { updated, skipped } = await refreshPricesIfNeeded(
@@ -198,25 +204,77 @@ async function loadDataAndRender({ forcePrices = false } = {}) {
 }
 
 // --- Modal: Add / Edit Trade ---
-function openTradeModal(trade = null) {
+function getNowTimeIST() {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(new Date());
+}
+
+function updateSellAllButtonVisibility() {
+  const btn = $('btn-sell-all');
+  if (!btn) return;
+  const isSell = $('trade-type').value === 'SELL';
+  const avail = state.editingHoldingQty;
+  if (isSell && avail > 0) {
+    btn.textContent = `Sell All (${Number(avail.toFixed(4))})`;
+    btn.classList.remove('hidden');
+  } else {
+    btn.classList.add('hidden');
+  }
+}
+
+function openTradeModal(trade = null, presetHolding = null) {
   const modal = $('modal-trade');
-  $('trade-modal-title').textContent = trade ? 'Edit Trade' : 'Add Trade';
-  $('trade-edit-id').value = trade ? trade.id : '';
-  $('trade-symbol').value = trade ? trade.symbol : '';
-  $('trade-exchange').value = trade ? trade.exchange : 'NSE';
-  $('trade-type').value = trade ? trade.trade_type : 'BUY';
-  $('trade-date').value = trade ? trade.trade_date : new Date().toISOString().slice(0, 10);
-  $('trade-qty').value = trade ? trade.quantity : '';
-  $('trade-price').value = trade ? trade.price : '';
-  $('trade-fees').value = trade ? trade.fees : '0';
-  $('trade-notes').value = trade?.notes || '';
+  state.editingHoldingQty = presetHolding ? presetHolding.openQty : 0;
+
+  if (presetHolding) {
+    $('trade-modal-title').textContent = `Update ${presetHolding.symbol} Position`;
+    $('trade-edit-id').value = '';
+    $('trade-symbol').value = presetHolding.symbol;
+    $('trade-exchange').value = presetHolding.exchange || 'NSE';
+    $('trade-type').value = 'BUY';
+    $('trade-date').value = new Date().toISOString().slice(0, 10);
+    $('trade-time').value = getNowTimeIST();
+    $('trade-qty').value = '';
+    $('trade-price').value = '';
+    $('trade-fees').value = '0';
+    $('trade-notes').value = '';
+  } else {
+    $('trade-modal-title').textContent = trade ? 'Edit Trade' : 'Add Trade';
+    $('trade-edit-id').value = trade ? trade.id : '';
+    $('trade-symbol').value = trade ? trade.symbol : '';
+    $('trade-exchange').value = trade ? trade.exchange : 'NSE';
+    $('trade-type').value = trade ? trade.trade_type : 'BUY';
+    $('trade-date').value = trade ? trade.trade_date : new Date().toISOString().slice(0, 10);
+    $('trade-time').value = getNowTimeIST();
+    $('trade-qty').value = trade ? trade.quantity : '';
+    $('trade-price').value = trade ? trade.price : '';
+    $('trade-fees').value = trade ? trade.fees : '0';
+    $('trade-notes').value = trade?.notes || '';
+  }
+
+  updateSellAllButtonVisibility();
   updateTradeTotalPreview();
   modal.classList.remove('hidden');
-  $('trade-symbol').focus();
+  if (presetHolding) {
+    $('trade-qty').focus();
+  } else {
+    $('trade-symbol').focus();
+  }
+}
+
+function openEditHoldingModal(symbol) {
+  const holding = state.portfolio?.holdings.find((h) => h.symbol === symbol);
+  if (!holding) return;
+  openTradeModal(null, holding);
 }
 
 function closeTradeModal() {
   $('modal-trade').classList.add('hidden');
+  state.editingHoldingQty = 0;
 }
 
 function updateTradeTotalPreview() {
@@ -232,6 +290,7 @@ async function handleTradeSubmit(e) {
   const exchange = $('trade-exchange').value;
   const trade_type = $('trade-type').value;
   const trade_date = $('trade-date').value;
+  const trade_time = $('trade-time').value;
   const quantity = Number($('trade-qty').value);
   const price = Number($('trade-price').value);
   const fees = Number($('trade-fees').value) || 0;
@@ -242,31 +301,148 @@ async function handleTradeSubmit(e) {
     return;
   }
 
+  const executed_at = trade_time
+    ? `${trade_date}T${trade_time}:00+05:30`
+    : `${trade_date}T09:15:00+05:30`;
+
   try {
     await saveTrade(
       state.user.id,
-      { symbol, exchange, trade_type, trade_date, quantity, price, fees, notes },
+      { symbol, exchange, trade_type, trade_date, executed_at, quantity, price, fees, notes },
       editId
     );
     closeTradeModal();
-    showToast(editId ? 'Trade updated' : 'Trade added');
+    showToast(editId ? 'Trade updated' : 'Trade saved');
     await loadDataAndRender();
   } catch (err) {
     showToast(err.message || 'Failed to save trade', true);
   }
 }
 
-async function handleDeleteTrade(tradeId) {
-  if (!confirm('Delete this trade? This will recalculate your FIFO holdings and P&L.')) {
+async function handleDeleteClosedTrade(symbol) {
+  if (
+    !confirm(
+      `Delete all entries & exits for closed trade ${symbol}? This will remove it from your Tradebook.`
+    )
+  ) {
     return;
   }
   try {
-    await deleteTrade(state.user.id, tradeId);
-    showToast('Trade deleted');
+    await deleteTradesForSymbol(state.user.id, symbol);
+    showToast(`Deleted closed trade ${symbol}`);
     await loadDataAndRender();
   } catch (err) {
-    showToast(err.message || 'Failed to delete trade', true);
+    showToast(err.message || 'Failed to delete closed trade', true);
   }
+}
+
+// --- Modal 4: Position Entries & Exits History ---
+function formatLegTimestamp(leg) {
+  if (leg.executed_at) {
+    const dt = new Date(leg.executed_at);
+    if (!Number.isNaN(dt.getTime())) {
+      return dt.toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    }
+  }
+  return leg.trade_date || '—';
+}
+
+function openHistoryModal(symbol, mode = 'holding') {
+  const item =
+    mode === 'holding'
+      ? state.portfolio?.holdings.find((h) => h.symbol === symbol)
+      : state.portfolio?.closedTrades.find((c) => c.symbol === symbol);
+
+  if (!item) return;
+
+  $('history-modal-title').textContent = `${item.symbol} — Entries & Exits`;
+  $('history-modal-subtitle').textContent =
+    mode === 'holding'
+      ? `Open Qty: ${Number(item.openQty.toFixed(4))} · Avg Buy: ${formatINR(item.avgBuyPrice)}`
+      : `Closed Qty: ${Number(item.qty.toFixed(4))} · Avg Buy: ${formatINR(
+          item.avgBuyPrice
+        )} · Avg Sold: ${formatINR(item.avgSellPrice)}`;
+
+  const legs = [...(item.legs || [])].reverse(); // newest first
+  $('history-modal-body').innerHTML = `
+    <table class="w-full text-left border-collapse text-xs">
+      <thead class="bg-slate-50 dark:bg-slate-800 text-[11px] uppercase text-slate-500 sticky top-0">
+        <tr>
+          <th class="py-2 px-3">Date / Time</th>
+          <th class="py-2 px-2">Type</th>
+          <th class="py-2 px-2">Exch</th>
+          <th class="py-2 px-2 text-right">Qty</th>
+          <th class="py-2 px-2 text-right">Price</th>
+          <th class="py-2 px-2 text-right">Value</th>
+          <th class="py-2 px-3 text-right">Action</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+        ${legs
+          .map((leg) => {
+            const pill =
+              leg.trade_type === 'BUY'
+                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
+                : 'bg-rose-50 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300';
+            return `
+            <tr>
+              <td class="py-2 px-3 tabular-nums text-slate-600 dark:text-slate-300">
+                ${escapeHtml(formatLegTimestamp(leg))}
+                ${
+                  leg.notes
+                    ? `<div class="text-[10px] text-slate-400 truncate max-w-[160px]">${escapeHtml(leg.notes)}</div>`
+                    : ''
+                }
+              </td>
+              <td class="py-2 px-2"><span class="px-1.5 py-0.5 rounded font-semibold text-[10px] ${pill}">${leg.trade_type}</span></td>
+              <td class="py-2 px-2 text-slate-400">${escapeHtml(leg.exchange)}</td>
+              <td class="py-2 px-2 text-right tabular-nums">${Number(leg.quantity.toFixed(4))}</td>
+              <td class="py-2 px-2 text-right tabular-nums">${formatINR(leg.price)}</td>
+              <td class="py-2 px-2 text-right tabular-nums font-medium">${formatINR(leg.quantity * leg.price)}</td>
+              <td class="py-2 px-3 text-right">
+                <button type="button" data-del-leg="${escapeHtml(leg.id)}"
+                  class="btn-del-leg text-rose-600 hover:text-rose-700 font-medium">Delete</button>
+              </td>
+            </tr>`;
+          })
+          .join('')}
+      </tbody>
+    </table>
+  `;
+
+  $('history-modal-body')
+    .querySelectorAll('.btn-del-leg')
+    .forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Delete this entry/exit leg?')) return;
+        try {
+          await deleteTrade(state.user.id, btn.dataset.delLeg);
+          showToast('Entry deleted');
+          await loadDataAndRender();
+          // Re-open if symbol still has legs, else close
+          const stillHolding = state.portfolio?.holdings.find((h) => h.symbol === symbol);
+          const stillClosed = state.portfolio?.closedTrades.find((c) => c.symbol === symbol);
+          if (stillHolding) openHistoryModal(symbol, 'holding');
+          else if (stillClosed) openHistoryModal(symbol, 'closed');
+          else closeHistoryModal();
+        } catch (err) {
+          showToast(err.message || 'Failed to delete entry', true);
+        }
+      });
+    });
+
+  $('modal-history').classList.remove('hidden');
+}
+
+function closeHistoryModal() {
+  $('modal-history').classList.add('hidden');
 }
 
 // --- Modal: Capital Ledger ---
@@ -291,7 +467,7 @@ function renderCapitalList() {
             }">${entry.entry_type}</span>
             <span class="text-slate-500 tabular-nums">${entry.entry_date}</span>
           </div>
-          ${entry.notes ? `<div class="text-slate-400 mt-0.5">${entry.notes}</div>` : ''}
+          ${entry.notes ? `<div class="text-slate-400 mt-0.5">${escapeHtml(entry.notes)}</div>` : ''}
         </div>
         <div class="flex items-center gap-3">
           <span class="font-semibold tabular-nums ${
@@ -354,7 +530,7 @@ async function handleCapitalSubmit(e) {
   }
 }
 
-// --- Modal: Import Zerodha ---
+// --- Modal: Import Zerodha Tradebook ---
 function openImportModal() {
   state.pendingImport = null;
   $('import-file-input').value = '';
@@ -377,25 +553,26 @@ async function handleImportFile(file) {
     const parsed = await parseZerodhaFile(file, { existingTradeIds });
     state.pendingImport = parsed;
 
-    $('import-detected-type').textContent =
-      parsed.fileType === 'TRADEBOOK' ? 'Zerodha Tradebook' : 'Zerodha Holdings Baseline';
+    $('import-closed-symbols').textContent = String(parsed.closedSymbols.length);
     $('import-valid-count').textContent = String(parsed.records.length);
-    $('import-skipped-count').textContent = String(parsed.skippedCount);
+    $('import-open-skipped-count').textContent = String(parsed.openSkippedRows);
     $('import-dup-count').textContent = String(parsed.duplicateCount);
 
     const previewRows = parsed.records.slice(0, 10);
-    $('import-preview-body').innerHTML = previewRows
-      .map(
-        (r) => `
-      <tr class="border-b border-slate-100 dark:border-slate-800 text-xs tabular-nums">
-        <td class="py-1.5 px-2">${r.trade_date}</td>
-        <td class="py-1.5 px-2 font-semibold">${r.symbol}</td>
-        <td class="py-1.5 px-2">${r.trade_type}</td>
-        <td class="py-1.5 px-2 text-right">${r.quantity}</td>
-        <td class="py-1.5 px-2 text-right">${formatINR(r.price)}</td>
-      </tr>`
-      )
-      .join('');
+    $('import-preview-body').innerHTML = previewRows.length
+      ? previewRows
+          .map(
+            (r) => `
+          <tr class="border-b border-slate-100 dark:border-slate-800 text-xs tabular-nums">
+            <td class="py-1.5 px-2">${r.trade_date}</td>
+            <td class="py-1.5 px-2 font-semibold">${r.symbol}</td>
+            <td class="py-1.5 px-2">${r.trade_type}</td>
+            <td class="py-1.5 px-2 text-right">${r.quantity}</td>
+            <td class="py-1.5 px-2 text-right">${formatINR(r.price)}</td>
+          </tr>`
+          )
+          .join('')
+      : `<tr><td colspan="5" class="py-4 text-center text-xs text-slate-400">No closed trades (BUY = SELL) found in this Tradebook file.</td></tr>`;
 
     $('import-preview-area').classList.remove('hidden');
     $('btn-confirm-import').disabled = parsed.records.length === 0;
@@ -412,8 +589,8 @@ async function handleConfirmImport() {
   try {
     const inserted = await importTradesBatch(state.user.id, state.pendingImport.records);
     closeImportModal();
-    showToast(`Import complete (${inserted.length} new rows saved)`);
-    await loadDataAndRender({ forcePrices: true });
+    showToast(`Import complete (${inserted.length} new closed-trade rows saved)`);
+    await loadDataAndRender();
   } catch (err) {
     showToast(err.message || 'Import failed', true);
   } finally {
@@ -441,7 +618,6 @@ function updateAuthUI(user) {
 async function bootstrap() {
   initTheme();
 
-  // Wire Auth Form
   $('login-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const email = $('login-email').value.trim();
@@ -457,7 +633,6 @@ async function bootstrap() {
     }
   });
 
-  // Wire Navigation
   document.querySelectorAll('[data-nav-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.activeTab = btn.dataset.navTab;
@@ -483,6 +658,16 @@ async function bootstrap() {
   $('trade-form').addEventListener('submit', handleTradeSubmit);
   $('trade-qty').addEventListener('input', updateTradeTotalPreview);
   $('trade-price').addEventListener('input', updateTradeTotalPreview);
+  $('trade-type').addEventListener('change', updateSellAllButtonVisibility);
+  $('btn-sell-all').addEventListener('click', () => {
+    if (state.editingHoldingQty > 0) {
+      $('trade-qty').value = String(Number(state.editingHoldingQty.toFixed(4)));
+      updateTradeTotalPreview();
+    }
+  });
+
+  // Wire History Modal
+  $('btn-close-history-modal').addEventListener('click', closeHistoryModal);
 
   // Wire Capital Modal
   $('btn-close-capital-modal').addEventListener('click', closeCapitalModal);

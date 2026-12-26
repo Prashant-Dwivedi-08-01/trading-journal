@@ -58,44 +58,65 @@ export function formatPct(value) {
 }
 
 /**
- * Run FIFO matching on trades to compute open holdings, realized P&L, and annotated trades.
+ * Run FIFO matching on trades (grouped by symbol across NSE/BSE) to compute:
+ * - Open holdings (with all entries/exits attached)
+ * - Closed trades summary for Tradebook View (only symbols with openQty === 0)
+ * - Annotated trades & realized P&L
  * @param {Array<Object>} trades
- * @returns {{
- *   holdings: Array<Object>,
- *   annotatedTrades: Array<Object>,
- *   totalRealizedPnL: number,
- *   totalUnallocatedFees: number
- * }}
  */
 export function computeFIFO(trades = []) {
   const sorted = [...trades].sort((a, b) => {
     const dateA = String(a.trade_date || '');
     const dateB = String(b.trade_date || '');
     if (dateA !== dateB) return dateA.localeCompare(dateB);
-    const createdA = String(a.created_at || '');
-    const createdB = String(b.created_at || '');
-    if (createdA !== createdB) return createdA.localeCompare(createdB);
+    const execA = String(a.executed_at || a.created_at || '');
+    const execB = String(b.executed_at || b.created_at || '');
+    if (execA !== execB) return execA.localeCompare(execB);
     return String(a.id || '').localeCompare(String(b.id || ''));
   });
 
   /** @type {Map<string, Array<{qty: number, price: number, feePerShare: number}>>} */
   const queues = new Map();
+  /** @type {Map<string, Object>} */
+  const symbolStats = new Map();
+
   let totalRealizedPnL = 0;
   let unmatchedSellFees = 0;
+
+  const ensureStats = (symbol) => {
+    if (!symbolStats.has(symbol)) {
+      symbolStats.set(symbol, {
+        symbol,
+        exchanges: new Set(),
+        legs: [],
+        totalBuyQty: 0,
+        totalBuyValue: 0,
+        totalSellQty: 0,
+        totalSellValue: 0,
+        totalFees: 0,
+        realizedPnL: 0,
+        firstEntryDate: null,
+        closeDate: null,
+      });
+    }
+    return symbolStats.get(symbol);
+  };
 
   const annotatedTrades = sorted.map((trade) => {
     const symbol = normalizeSymbol(trade.symbol);
     const exchange = String(trade.exchange || 'NSE').toUpperCase() === 'BSE' ? 'BSE' : 'NSE';
-    const key = `${symbol}::${exchange}`;
     const type = String(trade.trade_type || '').toUpperCase();
     const qty = Number(trade.quantity) || 0;
     const price = Number(trade.price) || 0;
     const fees = Number(trade.fees) || 0;
 
-    if (!queues.has(key)) {
-      queues.set(key, []);
+    if (!queues.has(symbol)) {
+      queues.set(symbol, []);
     }
-    const queue = queues.get(key);
+    const queue = queues.get(symbol);
+    const stats = ensureStats(symbol);
+    stats.exchanges.add(exchange);
+    stats.totalFees += fees;
 
     if (type === 'BUY') {
       if (qty > 0) {
@@ -104,8 +125,13 @@ export function computeFIFO(trades = []) {
           price,
           feePerShare: fees / qty,
         });
+        stats.totalBuyQty += qty;
+        stats.totalBuyValue += qty * price;
+        if (!stats.firstEntryDate || trade.trade_date < stats.firstEntryDate) {
+          stats.firstEntryDate = trade.trade_date;
+        }
       }
-      return {
+      const annotated = {
         ...trade,
         symbol,
         exchange,
@@ -116,6 +142,8 @@ export function computeFIFO(trades = []) {
         realizedPnL: null,
         realizedPnLPct: null,
       };
+      stats.legs.push(annotated);
+      return annotated;
     }
 
     if (type === 'SELL') {
@@ -144,15 +172,21 @@ export function computeFIFO(trades = []) {
       }
 
       if (remainingToSell > 1e-9) {
-        // Track fees for any unmatched sell quantity so cash balance remains consistent
         unmatchedSellFees += sellFeePerShare * remainingToSell;
       }
 
       totalRealizedPnL += tradeRealizedPnL;
+      stats.totalSellQty += qty;
+      stats.totalSellValue += qty * price;
+      stats.realizedPnL += tradeRealizedPnL;
+      if (!stats.closeDate || trade.trade_date > stats.closeDate) {
+        stats.closeDate = trade.trade_date;
+      }
+
       const realizedPnLPct =
         matchedCostBasis > 0 ? (tradeRealizedPnL / matchedCostBasis) * 100 : null;
 
-      return {
+      const annotated = {
         ...trade,
         symbol,
         exchange,
@@ -163,17 +197,22 @@ export function computeFIFO(trades = []) {
         realizedPnL: matchedTotalQty > 0 ? tradeRealizedPnL : null,
         realizedPnLPct,
       };
+      stats.legs.push(annotated);
+      return annotated;
     }
 
     return { ...trade, symbol, exchange };
   });
 
-  // Aggregate remaining open lots into holdings
+  // Separate symbols strictly into Open Holdings OR Closed Trades (never both)
   const holdings = [];
+  const closedTrades = [];
   let openBuyFees = 0;
 
-  for (const [key, queue] of queues.entries()) {
-    const [symbol, exchange] = key.split('::');
+  for (const [symbol, queue] of queues.entries()) {
+    const stats = symbolStats.get(symbol);
+    const primaryExchange = stats?.exchanges.has('NSE') ? 'NSE' : 'BSE';
+
     let openQty = 0;
     let investedValue = 0;
     let lotFees = 0;
@@ -190,19 +229,47 @@ export function computeFIFO(trades = []) {
       openBuyFees += lotFees;
       holdings.push({
         symbol,
-        exchange,
-        ticker: toYahooTicker(symbol, exchange),
+        exchange: primaryExchange,
+        ticker: toYahooTicker(symbol, primaryExchange),
         openQty,
         investedValue,
         avgBuyPrice: investedValue / openQty,
+        legs: stats?.legs || [],
+      });
+    } else if (
+      stats &&
+      stats.totalBuyQty > 1e-9 &&
+      stats.totalSellQty > 1e-9 &&
+      Math.abs(stats.totalBuyQty - stats.totalSellQty) <= 1e-6
+    ) {
+      const avgBuyPrice = stats.totalBuyValue / stats.totalBuyQty;
+      const avgSellPrice = stats.totalSellValue / stats.totalSellQty;
+      const realizedPnL = stats.totalSellValue - stats.totalBuyValue - stats.totalFees;
+      const realizedPnLPct =
+        stats.totalBuyValue > 0 ? (realizedPnL / stats.totalBuyValue) * 100 : 0;
+
+      closedTrades.push({
+        symbol,
+        exchange: primaryExchange,
+        firstEntryDate: stats.firstEntryDate,
+        closeDate: stats.closeDate,
+        qty: stats.totalSellQty,
+        avgBuyPrice,
+        avgSellPrice,
+        totalValue: stats.totalSellValue,
+        realizedPnL,
+        realizedPnLPct,
+        legs: stats.legs,
       });
     }
   }
 
   holdings.sort((a, b) => a.symbol.localeCompare(b.symbol));
+  closedTrades.sort((a, b) => String(b.closeDate || '').localeCompare(String(a.closeDate || '')));
 
   return {
     holdings,
+    closedTrades,
     annotatedTrades,
     totalRealizedPnL,
     totalUnallocatedFees: openBuyFees + unmatchedSellFees,
@@ -212,15 +279,6 @@ export function computeFIFO(trades = []) {
 /**
  * Compute full portfolio valuation, KPIs, and active position risk metrics.
  * @param {Object} params
- * @param {Array<Object>} [params.trades=[]]
- * @param {Array<Object>} [params.capitalLedger=[]]
- * @param {Array<Object>|Map<string, Object>|Object} [params.priceCache=[]]
- * @param {Array<Object>|Map<string, number>|Object} [params.positionRisk=[]]
- * @returns {{
- *   holdings: Array<Object>,
- *   annotatedTrades: Array<Object>,
- *   kpis: Object
- * }}
  */
 export function calculatePortfolio({
   trades = [],
@@ -228,8 +286,13 @@ export function calculatePortfolio({
   priceCache = [],
   positionRisk = [],
 } = {}) {
-  const { holdings: baseHoldings, annotatedTrades, totalRealizedPnL, totalUnallocatedFees } =
-    computeFIFO(trades);
+  const {
+    holdings: baseHoldings,
+    closedTrades,
+    annotatedTrades,
+    totalRealizedPnL,
+    totalUnallocatedFees,
+  } = computeFIFO(trades);
 
   // Normalize priceCache lookup by ticker (e.g., RELIANCE.NS)
   const priceMap = new Map();
@@ -243,23 +306,27 @@ export function calculatePortfolio({
     for (const [k, v] of Object.entries(priceCache)) priceMap.set(k, v);
   }
 
-  // Normalize positionRisk lookup by `${symbol}::${exchange}`
+  // Normalize positionRisk lookup by symbol (and symbol::exchange fallback)
   const riskMap = new Map();
   if (positionRisk instanceof Map) {
-    for (const [k, v] of positionRisk.entries()) riskMap.set(k, Number(v) || 0);
+    for (const [k, v] of positionRisk.entries()) {
+      const sym = normalizeSymbol(k.split('::')[0]);
+      riskMap.set(sym, Math.max(0, Number(v) || 0));
+    }
   } else if (Array.isArray(positionRisk)) {
     for (const item of positionRisk) {
       if (item && item.symbol) {
         const sym = normalizeSymbol(item.symbol);
-        const ex = String(item.exchange || 'NSE').toUpperCase() === 'BSE' ? 'BSE' : 'NSE';
-        riskMap.set(`${sym}::${ex}`, Math.max(0, Number(item.risk_per_share) || 0));
+        riskMap.set(sym, Math.max(0, Number(item.risk_per_share) || 0));
       }
     }
   } else if (positionRisk && typeof positionRisk === 'object') {
-    for (const [k, v] of Object.entries(positionRisk)) riskMap.set(k, Math.max(0, Number(v) || 0));
+    for (const [k, v] of Object.entries(positionRisk)) {
+      const sym = normalizeSymbol(k.split('::')[0]);
+      riskMap.set(sym, Math.max(0, Number(v) || 0));
+    }
   }
 
-  // Net Capital Deployed = SUM(DEPOSIT) - SUM(WITHDRAWAL)
   let netCapital = 0;
   for (const entry of capitalLedger) {
     const amount = Number(entry.amount) || 0;
@@ -275,7 +342,6 @@ export function calculatePortfolio({
   let totalDaysPnL = 0;
   let totalPrevCloseValue = 0;
 
-  // First pass: value holdings
   const valuedHoldings = baseHoldings.map((h) => {
     const cached = priceMap.get(h.ticker);
     const hasLivePrice = Boolean(cached && Number.isFinite(Number(cached.ltp)) && !cached.error);
@@ -323,7 +389,6 @@ export function calculatePortfolio({
   const accountGrowthPct =
     netCapital > 0 ? ((totalAccountValue - netCapital) / netCapital) * 100 : 0;
 
-  // Second pass: compute active position risk & 1.2% red-flag rule against totalAccountValue
   const maxAllowedRiskPerStock =
     totalAccountValue > 0 ? totalAccountValue * RISK_CAP_RATIO : 0;
 
@@ -331,11 +396,9 @@ export function calculatePortfolio({
   let breachedPositionsCount = 0;
 
   const holdingsWithRisk = valuedHoldings.map((h) => {
-    const riskKey = `${h.symbol}::${h.exchange}`;
-    const riskPerShare = riskMap.get(riskKey) ?? 0;
+    const riskPerShare = riskMap.get(h.symbol) ?? 0;
     const totalRisk = h.openQty * riskPerShare;
     const riskPctOfAccount = totalAccountValue > 0 ? (totalRisk / totalAccountValue) * 100 : 0;
-    // Flag only when strictly above 1.2% (guard against floating-point epsilon)
     const isRiskBreached =
       totalAccountValue > 0 && totalRisk - maxAllowedRiskPerStock > 1e-9;
     const excessRisk = isRiskBreached ? totalRisk - maxAllowedRiskPerStock : 0;
@@ -360,6 +423,7 @@ export function calculatePortfolio({
 
   return {
     holdings: holdingsWithRisk,
+    closedTrades,
     annotatedTrades,
     kpis: {
       netCapital,

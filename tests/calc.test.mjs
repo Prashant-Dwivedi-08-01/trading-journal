@@ -144,3 +144,53 @@ test('1.2% risk cap boundary: exact 1.2% is NOT flagged, above 1.2% IS flagged',
   assert.equal(kpis.breachedPositionsCount, 1);
   assert.ok(Math.abs(kpis.totalPortfolioRisk - 2400.1) < 1e-6);
 });
+
+test('Closed symbol across NSE/BSE leaves holdings and moves strictly to closedTrades', () => {
+  const trades = [
+    {
+      id: 'a1',
+      symbol: 'ASKAUTOLTD',
+      exchange: 'NSE',
+      trade_type: 'BUY',
+      quantity: 10,
+      price: 600,
+      fees: 0,
+      trade_date: '2026-11-17',
+    },
+    {
+      id: 'a2',
+      symbol: 'ASKAUTOLTD',
+      exchange: 'BSE',
+      trade_type: 'BUY',
+      quantity: 10,
+      price: 650,
+      fees: 0,
+      trade_date: '2026-11-19',
+    },
+    {
+      id: 'a3',
+      symbol: 'ASKAUTOLTD',
+      exchange: 'NSE',
+      trade_type: 'SELL',
+      quantity: 20,
+      price: 700,
+      fees: 0,
+      trade_date: '2026-12-21',
+    },
+  ];
+
+  const { holdings, closedTrades } = computeFIFO(trades);
+  assert.equal(holdings.length, 0);
+  assert.equal(closedTrades.length, 1);
+
+  const closed = closedTrades[0];
+  assert.equal(closed.symbol, 'ASKAUTOLTD');
+  assert.equal(closed.firstEntryDate, '2026-11-17');
+  assert.equal(closed.closeDate, '2026-12-21');
+  assert.equal(closed.qty, 20);
+  assert.equal(closed.avgBuyPrice, 625);
+  assert.equal(closed.avgSellPrice, 700);
+  assert.equal(closed.totalValue, 14000);
+  assert.equal(closed.realizedPnL, 1500);
+  assert.equal(closed.legs.length, 3);
+});

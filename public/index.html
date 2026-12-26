@@ -161,6 +161,19 @@
               class="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
           </div>
         </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium mb-1">Time (IST)</label>
+            <input id="trade-time" type="time"
+              class="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+          </div>
+          <div class="flex items-end">
+            <button id="btn-sell-all" type="button"
+              class="hidden w-full py-2 px-3 rounded-lg text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-200 border border-rose-200 dark:border-rose-800 transition">
+              Sell All
+            </button>
+          </div>
+        </div>
         <div class="grid grid-cols-3 gap-3">
           <div>
             <label class="block text-xs font-medium mb-1">Quantity</label>
@@ -230,23 +243,27 @@
   <div id="modal-import" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-xl max-h-[90vh] flex flex-col">
       <div class="flex items-center justify-between mb-3">
-        <h3 class="text-base font-bold">Import Zerodha Excel / CSV</h3>
+        <h3 class="text-base font-bold">Import Zerodha Tradebook</h3>
         <button id="btn-close-import-modal" type="button" class="text-slate-400 hover:text-slate-600 text-lg">✕</button>
+      </div>
+
+      <div class="mb-3 rounded-lg border border-amber-200 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+        <strong>Tradebook Only:</strong> Upload your <strong>Zerodha Console Tradebook</strong> (.xlsx / .csv). Do not upload Zerodha Holdings files here. Any symbol with open/unmatched quantities (BUY ≠ SELL) will be skipped so Tradebook only contains closed trades.
       </div>
 
       <label id="import-dropzone"
         class="border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-6 text-center cursor-pointer hover:border-emerald-500 transition">
         <input id="import-file-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
-        <p class="text-sm font-medium text-slate-700 dark:text-slate-200">Drop Zerodha Tradebook or Holdings file here</p>
+        <p class="text-sm font-medium text-slate-700 dark:text-slate-200">Drop Zerodha Tradebook file here</p>
         <p class="text-xs text-slate-400 mt-1">or click to browse (.xlsx, .csv)</p>
       </label>
 
       <div id="import-preview-area" class="hidden mt-4 flex-1 overflow-hidden flex flex-col">
         <div class="flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-lg mb-2">
-          <span>Detected: <strong id="import-detected-type"></strong></span>
+          <span>Closed Symbols: <strong id="import-closed-symbols" class="text-emerald-600">0</strong></span>
           <span class="tabular-nums">
-            Valid: <strong id="import-valid-count" class="text-emerald-600">0</strong> ·
-            Skipped: <strong id="import-skipped-count">0</strong> ·
+            Ready rows: <strong id="import-valid-count" class="text-emerald-600">0</strong> ·
+            Open skipped: <strong id="import-open-skipped-count" class="text-amber-600">0</strong> ·
             Duplicates: <strong id="import-dup-count" class="text-amber-600">0</strong>
           </span>
         </div>
@@ -272,6 +289,20 @@
           Confirm Import
         </button>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal 4: Position Entries & Exits History -->
+  <div id="modal-history" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-xl max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h3 id="history-modal-title" class="text-base font-bold">Entries &amp; Exits</h3>
+          <p id="history-modal-subtitle" class="text-xs text-slate-500 dark:text-slate-400"></p>
+        </div>
+        <button id="btn-close-history-modal" type="button" class="text-slate-400 hover:text-slate-600 text-lg">✕</button>
+      </div>
+      <div id="history-modal-body" class="overflow-y-auto flex-1 border border-slate-200 dark:border-slate-800 rounded-lg"></div>
     </div>
   </div>
 

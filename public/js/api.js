@@ -57,27 +57,29 @@ export async function saveTrade(userId, trade, editId = null) {
     price: trade.price,
     fees: trade.fees ?? 0,
     trade_date: trade.trade_date,
+    executed_at: trade.executed_at || null,
     notes: trade.notes || null,
     source: trade.source || 'MANUAL',
   };
 
-  if (editId) {
-    const { data, error } = await supabase
-      .from('trades')
-      .update(payload)
-      .eq('id', editId)
-      .eq('user_id', userId)
-      .select()
-      .single();
-    if (error) throw error;
-    return data;
-  }
+  const runSave = async (body) => {
+    if (editId) {
+      return supabase
+        .from('trades')
+        .update(body)
+        .eq('id', editId)
+        .eq('user_id', userId)
+        .select()
+        .single();
+    }
+    return supabase.from('trades').insert(body).select().single();
+  };
 
-  const { data, error } = await supabase
-    .from('trades')
-    .insert(payload)
-    .select()
-    .single();
+  let { data, error } = await runSave(payload);
+  if (error && String(error.message || '').includes('executed_at')) {
+    const { executed_at: _omit, ...fallback } = payload;
+    ({ data, error } = await runSave(fallback));
+  }
   if (error) throw error;
   return data;
 }
@@ -96,6 +98,19 @@ export async function deleteTrade(userId, tradeId) {
 }
 
 /**
+ * Delete all trade entries/exits for a given symbol (e.g., removing a closed trade from Tradebook).
+ */
+export async function deleteTradesForSymbol(userId, symbol) {
+  const supabase = await getSupabase();
+  const { error } = await supabase
+    .from('trades')
+    .delete()
+    .eq('user_id', userId)
+    .eq('symbol', symbol);
+  if (error) throw error;
+}
+
+/**
  * Bulk upsert Zerodha imported trades with deduplication on (user_id, trade_id).
  */
 export async function importTradesBatch(userId, records) {
@@ -105,13 +120,24 @@ export async function importTradesBatch(userId, records) {
     user_id: userId,
   }));
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('trades')
     .upsert(rows, {
       onConflict: 'user_id,trade_id',
       ignoreDuplicates: true,
     })
     .select();
+
+  if (error && String(error.message || '').includes('executed_at')) {
+    const fallbackRows = rows.map(({ executed_at: _omit, ...rest }) => rest);
+    ({ data, error } = await supabase
+      .from('trades')
+      .upsert(fallbackRows, {
+        onConflict: 'user_id,trade_id',
+        ignoreDuplicates: true,
+      })
+      .select());
+  }
 
   if (error) throw error;
   return data || [];

@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseZerodhaRows } from '../public/js/importer.js';
 
-test('Parses Zerodha Tradebook with 14 leading metadata rows and deduplicates trade_id', () => {
+test('Parses Zerodha Tradebook, keeps only closed symbols (BUY = SELL), and skips open/unmatched', () => {
   const metadataRows = Array.from({ length: 14 }, (_, i) => [
-    i === 2 ? 'Client ID: AB1234' : `Metadata row ${i + 1}`,
+    i === 2 ? 'Client ID: BH8777' : `Metadata row ${i + 1}`,
   ]);
 
   const headerRow = [
@@ -24,63 +24,38 @@ test('Parses Zerodha Tradebook with 14 leading metadata rows and deduplicates tr
   ];
 
   const dataRows = [
-    ['RELIANCE-EQ', 'INE002A01018', '2025-03-01', 'NSE', 'EQ', 'EQ', 'buy', 'false', 10, 2500.5, 'T1001', 'O1', '10:15:00'],
-    // Duplicate trade_id in same file
-    ['RELIANCE-EQ', 'INE002A01018', '2025-03-01', 'NSE', 'EQ', 'EQ', 'buy', 'false', 10, 2500.5, 'T1001', 'O1', '10:15:00'],
-    // Existing trade_id in DB
-    ['TCS', 'INE467B01029', '02-03-2025', 'NSE', 'EQ', 'EQ', 'sell', 'false', 5, 3900, 'T1002', 'O2', '11:20:00'],
-    // Invalid row (missing symbol)
-    ['', '', '2025-03-03', 'NSE', 'EQ', 'EQ', 'buy', 'false', 1, 100, 'T1003', 'O3', '12:00:00'],
+    // ASKAUTOLTD: 10 + 10 bought, 20 sold -> CLOSED (should import)
+    ['ASKAUTOLTD', 'INE491J01022', '2026-11-17', 'NSE', 'EQ', 'EQ', 'buy', 'false', 10, 643.35, 'T1', 'O1', '2026-11-17T10:23:46'],
+    ['ASKAUTOLTD', 'INE491J01022', '2026-11-19', 'BSE', 'EQ', 'B', 'buy', 'false', 10, 644.25, 'T2', 'O2', '2026-11-19T11:36:02'],
+    ['ASKAUTOLTD', 'INE491J01022', '2026-12-21', 'NSE', 'EQ', 'EQ', 'sell', 'false', 20, 584.45, 'T3', 'O3', '2026-12-21T10:44:47'],
+    // Duplicate trade_id in same file (should be deduplicated)
+    ['ASKAUTOLTD', 'INE491J01022', '2026-12-21', 'NSE', 'EQ', 'EQ', 'sell', 'false', 20, 584.45, 'T3', 'O3', '2026-12-21T10:44:47'],
+    // CMPDI: only bought -> OPEN (should be skipped)
+    ['CMPDI', 'INE05HV01027', '2026-12-15', 'NSE', 'EQ', 'EQ', 'buy', 'false', 50, 205.74, 'T4', 'O4', '2026-12-15T10:09:24'],
+    // BELRISE: only sold -> UNMATCHED (should be skipped)
+    ['BELRISE', 'INE894V01022', '2026-11-06', 'BSE', 'EQ', 'A', 'sell', 'false', 79, 212.55, 'T5', 'O5', '2026-11-06T10:52:51'],
   ];
 
   const result = parseZerodhaRows([...metadataRows, headerRow, ...dataRows], {
-    existingTradeIds: new Set(['T1002']),
+    existingTradeIds: new Set(['T2']),
   });
 
   assert.equal(result.fileType, 'TRADEBOOK');
-  assert.equal(result.records.length, 2);
-  assert.equal(result.duplicateCount, 2);
-  assert.equal(result.skippedCount, 1);
-
-  assert.equal(result.records[0].symbol, 'RELIANCE');
-  assert.equal(result.records[0].trade_type, 'BUY');
-  assert.equal(result.records[0].trade_date, '2025-03-01');
-  assert.equal(result.records[0].trade_id, 'T1001');
-  assert.equal(result.records[0].source, 'ZERODHA_TRADEBOOK');
-
-  assert.equal(result.records[1].symbol, 'TCS');
-  assert.equal(result.records[1].trade_type, 'SELL');
-  assert.equal(result.records[1].trade_date, '2025-03-02');
+  assert.deepEqual(result.closedSymbols, ['ASKAUTOLTD']);
+  assert.deepEqual(result.openSymbolsSkipped, ['CMPDI', 'BELRISE']);
+  assert.equal(result.openSkippedRows, 2);
+  assert.equal(result.records.length, 3);
+  assert.equal(result.duplicateCount, 2); // T3 duplicate in file + T2 existing in DB
+  assert.equal(result.records[0].executed_at, '2026-11-17T10:23:46+05:30');
 });
 
-test('Parses Zerodha Holdings with metadata rows and sums Available + Discrepant + Pledged', () => {
-  const metadataRows = Array.from({ length: 12 }, (_, i) => [`Header ${i}`]);
-  const headerRow = [
-    'Symbol',
-    'ISIN',
-    'Sector',
-    'Quantity Available',
-    'Quantity Discrepant',
-    'Quantity Pledged',
-    'Average Price',
-    'Previous Closing Price',
-  ];
-  const dataRows = [
-    ['INFY', 'INE009A01021', 'IT', 15, 2, 3, 1450.25, 1500],
-    ['HDFCBANK', 'INE040A01034', 'Banking', 0, 0, 0, 1600, 1620],
-  ];
+test('Rejects Zerodha Holdings file with clear Tradebook-only error', () => {
+  const metadataRows = Array.from({ length: 10 }, (_, i) => [`Header ${i}`]);
+  const headerRow = ['Symbol', 'ISIN', 'Quantity Available', 'Average Price'];
+  const dataRows = [['INFY', 'INE009A01021', 15, 1450.25]];
 
-  const result = parseZerodhaRows([...metadataRows, headerRow, ...dataRows], {
-    baselineDate: '2025-03-10',
-  });
-
-  assert.equal(result.fileType, 'HOLDINGS');
-  assert.equal(result.records.length, 1);
-  assert.equal(result.skippedCount, 1);
-  assert.equal(result.records[0].symbol, 'INFY');
-  assert.equal(result.records[0].quantity, 20);
-  assert.equal(result.records[0].price, 1450.25);
-  assert.equal(result.records[0].trade_date, '2025-03-10');
-  assert.equal(result.records[0].trade_id, 'HOLDING_BASELINE_INFY');
-  assert.equal(result.records[0].source, 'ZERODHA_HOLDINGS');
+  assert.throws(
+    () => parseZerodhaRows([...metadataRows, headerRow, ...dataRows]),
+    /Only Zerodha Tradebook files can be uploaded/
+  );
 });

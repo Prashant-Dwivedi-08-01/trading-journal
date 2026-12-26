@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS public.trades (
     price NUMERIC(14, 4) NOT NULL CHECK (price >= 0),
     fees NUMERIC(12, 2) NOT NULL DEFAULT 0,       -- Brokerage, STT, stamp duty, GST
     trade_date DATE NOT NULL,
+    executed_at TIMESTAMPTZ,                      -- Optional execution timestamp (date + time)
     source TEXT NOT NULL DEFAULT 'MANUAL' CHECK (source IN ('MANUAL', 'ZERODHA_TRADEBOOK', 'ZERODHA_HOLDINGS')),
     notes TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),

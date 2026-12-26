@@ -128,7 +128,15 @@ function renderGrowthChart(canvasEl, snapshots) {
  */
 export function renderPortfolioView(
   container,
-  { portfolio, snapshots, onRiskSave, onOpenCapitalModal }
+  {
+    portfolio,
+    snapshots,
+    onRiskSave,
+    onOpenCapitalModal,
+    onAddTrade,
+    onEditHolding,
+    onViewHoldingHistory,
+  }
 ) {
   const { holdings, kpis } = portfolio;
   const sortedHoldings = sortHoldings(holdings);
@@ -289,17 +297,21 @@ export function renderPortfolioView(
 
     <!-- Open Holdings Section -->
     <section class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
-      <div class="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+      <div class="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Open Holdings (${holdings.length})</h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Enter Risk in ₹ per share; positions &gt; 1.2% of account are flagged in red.</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Click any row to view entries &amp; exits · Enter Risk in ₹ per share (&gt; 1.2% flagged red).</p>
         </div>
+        <button id="btn-portfolio-add-trade" type="button"
+          class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-sm">
+          + Add Trade
+        </button>
       </div>
 
       ${
         sortedHoldings.length === 0
           ? `<div class="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
-               No open holdings. Add a trade or import your Zerodha Tradebook/Holdings to get started.
+               No open holdings. Click <strong>+ Add Trade</strong> above to log a new position.
              </div>`
           : `
         <!-- Desktop Table (md and up) -->
@@ -316,7 +328,8 @@ export function renderPortfolioView(
                 <th class="py-3 px-3 text-right cursor-pointer select-none" data-sort="currentValue">Current ${sortIcon('currentValue')}</th>
                 <th class="py-3 px-3 text-right cursor-pointer select-none" data-sort="unrealizedPnL">Unrealized P&amp;L ${sortIcon('unrealizedPnL')}</th>
                 <th class="py-3 px-3 text-right">Risk in ₹</th>
-                <th class="py-3 px-4 text-right cursor-pointer select-none" data-sort="totalRisk">Total Risk ${sortIcon('totalRisk')}</th>
+                <th class="py-3 px-3 text-right cursor-pointer select-none" data-sort="totalRisk">Total Risk ${sortIcon('totalRisk')}</th>
+                <th class="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
@@ -329,10 +342,11 @@ export function renderPortfolioView(
                     ? `Exceeds 1.2% cap by ${formatINR(h.excessRisk)}`
                     : `Within 1.2% cap (${formatINR(kpis.maxAllowedRiskPerStock)})`;
                   return `
-                  <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors">
+                  <tr data-holding-symbol="${escapeHtml(h.symbol)}"
+                      class="holding-row cursor-pointer hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors">
                     <td class="py-3 px-4 font-semibold text-slate-900 dark:text-white">
                       <div>${escapeHtml(h.symbol)}</div>
-                      <div class="text-[11px] font-normal text-slate-400">${escapeHtml(h.exchange)}</div>
+                      <div class="text-[11px] font-normal text-slate-400">${escapeHtml(h.exchange)} · ${h.legs?.length || 0} leg${(h.legs?.length || 0) === 1 ? '' : 's'}</div>
                     </td>
                     <td class="py-3 px-3 text-right tabular-nums">${Number(h.openQty.toFixed(4))}</td>
                     <td class="py-3 px-3 text-right tabular-nums">${formatINR(h.avgBuyPrice)}</td>
@@ -363,7 +377,7 @@ export function renderPortfolioView(
                         aria-label="Risk per share in INR for ${escapeHtml(h.symbol)}"
                         class="risk-input no-spinner w-24 text-right tabular-nums px-2 py-1 text-sm rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
                     </td>
-                    <td class="py-3 px-4 text-right tabular-nums ${riskCellClass}" title="${escapeHtml(breachTooltip)}">
+                    <td class="py-3 px-3 text-right tabular-nums ${riskCellClass}" title="${escapeHtml(breachTooltip)}">
                       <div class="inline-flex items-center justify-end gap-1">
                         ${h.isRiskBreached ? '<span aria-hidden="true">⚠</span>' : ''}
                         <span>${formatINR(h.totalRisk)}</span>
@@ -373,6 +387,12 @@ export function renderPortfolioView(
                           ? 'text-rose-600 dark:text-rose-300'
                           : 'text-slate-400 dark:text-slate-500'
                       }">${h.riskPctOfAccount.toFixed(2)}%</div>
+                    </td>
+                    <td class="py-3 px-4 text-right">
+                      <button type="button" data-edit-holding="${escapeHtml(h.symbol)}"
+                        class="btn-edit-holding px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+                        Edit
+                      </button>
                     </td>
                   </tr>`;
                 })
@@ -389,7 +409,7 @@ export function renderPortfolioView(
                 ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/60 dark:text-rose-200 font-semibold'
                 : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
               return `
-              <div class="p-4 space-y-3">
+              <div data-holding-symbol="${escapeHtml(h.symbol)}" class="holding-row p-4 space-y-3 cursor-pointer">
                 <div class="flex items-start justify-between gap-2">
                   <div>
                     <div class="flex items-center gap-1.5">
@@ -401,9 +421,15 @@ export function renderPortfolioView(
                       <span class="ml-1 ${pnlColorClass(h.dayChangePct)}">(${formatPct(h.dayChangePct)})</span>
                     </div>
                   </div>
-                  <div class="text-right tabular-nums ${pnlColorClass(h.unrealizedPnL)}">
-                    <div class="font-bold text-sm">${formatINR(h.unrealizedPnL)}</div>
-                    <div class="text-xs">${formatPct(h.unrealizedPnLPct)}</div>
+                  <div class="flex items-start gap-2">
+                    <div class="text-right tabular-nums ${pnlColorClass(h.unrealizedPnL)}">
+                      <div class="font-bold text-sm">${formatINR(h.unrealizedPnL)}</div>
+                      <div class="text-xs">${formatPct(h.unrealizedPnLPct)}</div>
+                    </div>
+                    <button type="button" data-edit-holding="${escapeHtml(h.symbol)}"
+                      class="btn-edit-holding px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                      Edit
+                    </button>
                   </div>
                 </div>
 
@@ -451,12 +477,14 @@ export function renderPortfolioView(
     </section>
   `;
 
-  // Wire Quick Capital button
   container.querySelector('#btn-quick-capital')?.addEventListener('click', () => {
     onOpenCapitalModal?.();
   });
 
-  // Wire Timeframe toggles
+  container.querySelector('#btn-portfolio-add-trade')?.addEventListener('click', () => {
+    onAddTrade?.();
+  });
+
   container.querySelectorAll('.tf-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       currentTimeframe = btn.dataset.timeframe;
@@ -465,11 +493,13 @@ export function renderPortfolioView(
         snapshots,
         onRiskSave,
         onOpenCapitalModal,
+        onAddTrade,
+        onEditHolding,
+        onViewHoldingHistory,
       });
     });
   });
 
-  // Wire Table sorting
   container.querySelectorAll('th[data-sort]').forEach((th) => {
     th.addEventListener('click', () => {
       const key = th.dataset.sort;
@@ -483,11 +513,30 @@ export function renderPortfolioView(
         snapshots,
         onRiskSave,
         onOpenCapitalModal,
+        onAddTrade,
+        onEditHolding,
+        onViewHoldingHistory,
       });
     });
   });
 
-  // Wire inline Risk in ₹ inputs (save on blur or Enter)
+  // Wire row click to open Entries/Exits popup (ignore clicks on input/button/label)
+  container.querySelectorAll('.holding-row').forEach((row) => {
+    row.addEventListener('click', (e) => {
+      if (e.target.closest('input, button, label')) return;
+      onViewHoldingHistory?.(row.dataset.holdingSymbol);
+    });
+  });
+
+  // Wire Edit button on each holding
+  container.querySelectorAll('.btn-edit-holding').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onEditHolding?.(btn.dataset.editHolding);
+    });
+  });
+
+  // Wire inline Risk in ₹ inputs
   container.querySelectorAll('.risk-input').forEach((input) => {
     const commit = () => {
       const symbol = input.dataset.riskSymbol;
@@ -500,6 +549,7 @@ export function renderPortfolioView(
       }
     };
 
+    input.addEventListener('click', (e) => e.stopPropagation());
     input.addEventListener('blur', commit);
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
@@ -509,7 +559,6 @@ export function renderPortfolioView(
     });
   });
 
-  // Render Chart.js
   if (snapshots && snapshots.length > 0) {
     const canvas = container.querySelector('#account-growth-chart');
     renderGrowthChart(canvas, snapshots);
