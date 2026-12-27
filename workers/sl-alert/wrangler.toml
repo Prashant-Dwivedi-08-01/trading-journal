@@ -1,0 +1,8 @@
+name = "trading-journal-sl-alert"
+main = "index.js"
+compatibility_date = "2025-01-01"
+
+[triggers]
+# Every 1 minute from 03:00 to 10:59 UTC (08:30 to 16:29 IST), Mon-Fri.
+# Worker filters to exact 09:15 - 15:30 IST market hours.
+crons = ["* 3-10 * * 1-5"]

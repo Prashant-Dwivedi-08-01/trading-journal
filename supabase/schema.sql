@@ -69,6 +69,8 @@ CREATE TABLE IF NOT EXISTS public.position_risk (
     symbol TEXT NOT NULL,
     exchange TEXT NOT NULL DEFAULT 'NSE' CHECK (exchange IN ('NSE', 'BSE')),
     risk_per_share NUMERIC(14, 4) NOT NULL DEFAULT 0 CHECK (risk_per_share >= 0),
+    sl_alert_sent_at TIMESTAMPTZ,
+    sl_alert_sl_value NUMERIC(14, 4),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (user_id, symbol, exchange)
 );

@@ -181,20 +181,31 @@ export async function deleteCapitalEntry(userId, entryId) {
  */
 export async function upsertPositionRisk(userId, symbol, exchange, riskPerShare) {
   const supabase = await getSupabase();
-  const { data, error } = await supabase
+  const payload = {
+    user_id: userId,
+    symbol,
+    exchange,
+    risk_per_share: Math.max(0, Number(riskPerShare) || 0),
+    sl_alert_sent_at: null,
+    sl_alert_sl_value: null,
+    updated_at: new Date().toISOString(),
+  };
+
+  let { data, error } = await supabase
     .from('position_risk')
-    .upsert(
-      {
-        user_id: userId,
-        symbol,
-        exchange,
-        risk_per_share: Math.max(0, Number(riskPerShare) || 0),
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'user_id,symbol,exchange' }
-    )
+    .upsert(payload, { onConflict: 'user_id,symbol,exchange' })
     .select()
     .single();
+
+  if (error && String(error.message || '').includes('sl_alert_')) {
+    const { sl_alert_sent_at: _a, sl_alert_sl_value: _b, ...fallback } = payload;
+    ({ data, error } = await supabase
+      .from('position_risk')
+      .upsert(fallback, { onConflict: 'user_id,symbol,exchange' })
+      .select()
+      .single());
+  }
+
   if (error) throw error;
   return data;
 }
