@@ -1,4 +1,4 @@
-name = "trading-journal-sl-alert"
+name = "trading-journal"
 main = "index.js"
 compatibility_date = "2025-01-01"
 
