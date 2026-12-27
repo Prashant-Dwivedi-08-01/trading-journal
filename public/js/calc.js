@@ -425,7 +425,7 @@ export function calculatePortfolio({
 
   const holdingsWithRisk = valuedHoldings.map((h) => {
     const currentSL = riskMap.get(h.symbol) ?? 0;
-    const riskPerShare = currentSL > 0 ? Math.max(0, h.ltp - currentSL) : 0;
+    const riskPerShare = currentSL > 0 ? Math.max(0, h.avgBuyPrice - currentSL) : 0;
     const totalRisk = h.openQty * riskPerShare;
     const riskPctOfAccount = totalAccountValue > 0 ? (totalRisk / totalAccountValue) * 100 : 0;
     const isRiskBreached =

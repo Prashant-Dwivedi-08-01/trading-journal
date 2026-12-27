@@ -121,15 +121,16 @@ test('1.2% risk cap boundary with Current SL: exact 1.2% is NOT flagged, above 1
   const priceCache = [
     { symbol: 'TCS.NS', ltp: 3000, prev_close: 3000 },
     { symbol: 'INFY.NS', ltp: 1500, prev_close: 1500 },
-    { symbol: 'ITC.NS', ltp: 50, prev_close: 50 },
+    // ITC rallied to 80, but capital risk is still based on avgBuyPrice (50) - SL (45) = 50
+    { symbol: 'ITC.NS', ltp: 80, prev_close: 80 },
   ];
-  // Total account value = 1,00,000. 1.2% = 1,200.
-  // TCS: LTP 3000, SL 2880 => 10 * (3000 - 2880) = 1,200 (exact 1.2% -> NOT breached)
-  // INFY: LTP 1500, SL 1379.99 => 10 * (1500 - 1379.99) = 1,200.10 (> 1.2% -> breached)
-  // ITC: LTP 50, SL 45 => 10 * (50 - 45) = 50 (NOT breached)
+  // Account value = 1,00,000 + 300 (ITC unrealized gain) = 1,00,300 => 1.2% = 1,203.60.
+  // TCS: Avg 3000, SL 2879.64 => 10 * 120.36 = 1,203.60 (exact 1.2% -> NOT breached)
+  // INFY: Avg 1500, SL 1379.63 => 10 * 120.37 = 1,203.70 (> 1.2% -> breached)
+  // ITC: Avg 50, LTP 80, SL 45 => 10 * (50 - 45) = 50 (NOT breached)
   const positionRisk = [
-    { symbol: 'TCS', exchange: 'NSE', risk_per_share: 2880 },
-    { symbol: 'INFY', exchange: 'NSE', risk_per_share: 1379.99 },
+    { symbol: 'TCS', exchange: 'NSE', risk_per_share: 2879.64 },
+    { symbol: 'INFY', exchange: 'NSE', risk_per_share: 1379.63 },
     { symbol: 'ITC', exchange: 'NSE', risk_per_share: 45 },
   ];
 
@@ -144,16 +145,16 @@ test('1.2% risk cap boundary with Current SL: exact 1.2% is NOT flagged, above 1
   const infy = holdings.find((h) => h.symbol === 'INFY');
   const itc = holdings.find((h) => h.symbol === 'ITC');
 
-  assert.equal(kpis.totalAccountValue, 100000);
-  assert.equal(kpis.maxAllowedRiskPerStock, 1200);
+  assert.equal(kpis.totalAccountValue, 100300);
+  assert.ok(Math.abs(kpis.maxAllowedRiskPerStock - 1203.6) < 1e-6);
 
-  assert.equal(tcs.currentSL, 2880);
-  assert.equal(tcs.totalRisk, 1200);
-  assert.equal(tcs.riskPctOfAccount, 1.2);
+  assert.equal(tcs.currentSL, 2879.64);
+  assert.ok(Math.abs(tcs.totalRisk - 1203.6) < 1e-6);
+  assert.ok(Math.abs(tcs.riskPctOfAccount - 1.2) < 1e-6);
   assert.equal(tcs.isRiskBreached, false);
   assert.equal(tcs.excessRisk, 0);
 
-  assert.ok(Math.abs(infy.totalRisk - 1200.1) < 1e-6);
+  assert.ok(Math.abs(infy.totalRisk - 1203.7) < 1e-6);
   assert.equal(infy.isRiskBreached, true);
   assert.ok(Math.abs(infy.excessRisk - 0.1) < 1e-6);
 
@@ -161,7 +162,7 @@ test('1.2% risk cap boundary with Current SL: exact 1.2% is NOT flagged, above 1
   assert.equal(itc.isRiskBreached, false);
 
   assert.equal(kpis.breachedPositionsCount, 1);
-  assert.ok(Math.abs(kpis.totalPortfolioRisk - 2450.1) < 1e-6);
+  assert.ok(Math.abs(kpis.totalPortfolioRisk - 2457.3) < 1e-6);
 });
 
 test('Closed symbol across NSE/BSE leaves holdings and moves strictly to closedTrades', () => {
