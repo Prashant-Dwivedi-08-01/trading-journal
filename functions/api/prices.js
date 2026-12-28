@@ -4,7 +4,7 @@
  */
 
 const MAX_SYMBOLS = 50;
-const SYMBOL_REGEX = /^[A-Z0-9._&-]{1,24}\.(NS|BO)$/i;
+const SYMBOL_REGEX = /^(\^NSEI|\^NSEBANK|[A-Z0-9._&-]{1,24}\.(NS|BO))$/i;
 
 async function fetchYahooQuote(symbol) {
   const hosts = ['query1.finance.yahoo.com', 'query2.finance.yahoo.com'];
@@ -75,7 +75,7 @@ export async function onRequestGet(context) {
 
   if (symbols.length === 0) {
     return new Response(
-      JSON.stringify({ error: 'Provide up to 50 valid .NS or .BO symbols via ?symbols=' }),
+      JSON.stringify({ error: 'Provide up to 50 valid .NS, .BO, or index symbols via ?symbols=' }),
       {
         status: 400,
         headers: { 'Content-Type': 'application/json' },

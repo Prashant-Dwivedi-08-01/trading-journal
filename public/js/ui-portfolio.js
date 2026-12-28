@@ -131,6 +131,7 @@ export function renderPortfolioView(
   {
     portfolio,
     snapshots,
+    priceCache,
     onRiskSave,
     onOpenCapitalModal,
     onAddTrade,
@@ -491,6 +492,7 @@ export function renderPortfolioView(
       renderPortfolioView(container, {
         portfolio,
         snapshots,
+        priceCache,
         onRiskSave,
         onOpenCapitalModal,
         onAddTrade,
@@ -511,6 +513,7 @@ export function renderPortfolioView(
       renderPortfolioView(container, {
         portfolio,
         snapshots,
+        priceCache,
         onRiskSave,
         onOpenCapitalModal,
         onAddTrade,

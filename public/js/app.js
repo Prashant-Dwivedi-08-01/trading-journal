@@ -1,9 +1,4 @@
-import {
-  calculatePortfolio,
-  estimateDeliveryFees,
-  formatINR,
-  normalizeSymbol,
-} from './calc.js';
+import { calculatePortfolio, estimateDeliveryFees, formatINR, formatPct, normalizeSymbol } from './calc.js';
 import { getCurrentUser, signIn, signOut, onAuthChange } from './auth.js';
 import {
   fetchAllUserData,
@@ -85,6 +80,71 @@ function recomputePortfolio() {
   });
 }
 
+function renderHeaderIndices() {
+  const priceMap = new Map((state.priceCache || []).map((p) => [p.symbol, p]));
+  const items = [
+    {
+      label: 'NIFTY',
+      quote: priceMap.get('^NSEI'),
+      tvUrl: 'https://www.tradingview.com/chart/?symbol=NSE%3ANIFTY',
+    },
+    {
+      label: 'BANKNIFTY',
+      quote: priceMap.get('^NSEBANK'),
+      tvUrl: 'https://www.tradingview.com/chart/?symbol=NSE%3ABANKNIFTY',
+    },
+  ];
+
+  const renderMinimalLink = ({ label, quote, tvUrl }, compactMobile = false) => {
+    const hasQuote = Boolean(quote && Number.isFinite(Number(quote.ltp)));
+    const ltp = hasQuote
+      ? new Intl.NumberFormat('en-IN', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        }).format(Number(quote.ltp))
+      : '—';
+    const chgPct = hasQuote ? Number(quote.day_change_pct) || 0 : 0;
+    const isUp = chgPct >= 0;
+    const tone = !hasQuote
+      ? 'text-slate-400'
+      : isUp
+      ? 'text-emerald-600 dark:text-emerald-400'
+      : 'text-rose-600 dark:text-rose-400';
+
+    const trendSvg = isUp
+      ? `<svg class="w-3.5 h-3.5 shrink-0 ${tone}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>`
+      : `<svg class="w-3.5 h-3.5 shrink-0 ${tone}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 17 13.5 8.5 8.5 13.5 2 7"/><polyline points="16 17 22 17 22 11"/></svg>`;
+
+    if (compactMobile) {
+      return `
+        <a href="${tvUrl}" target="_blank" rel="noopener noreferrer"
+           class="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs tabular-nums">
+          <span class="flex items-center gap-1 font-semibold text-slate-700 dark:text-slate-200">${trendSvg}${label}</span>
+          <span class="font-bold text-slate-900 dark:text-white">${ltp} <span class="font-medium ${tone}">${hasQuote ? formatPct(chgPct) : ''}</span></span>
+        </a>`;
+    }
+
+    return `
+      <a href="${tvUrl}" target="_blank" rel="noopener noreferrer"
+         title="Open ${label} chart on TradingView"
+         class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs tabular-nums hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+        ${trendSvg}
+        <span class="font-semibold text-slate-600 dark:text-slate-300">${label}</span>
+        <span class="font-bold text-slate-900 dark:text-white">${ltp}</span>
+        ${hasQuote ? `<span class="font-medium ${tone}">(${formatPct(chgPct)})</span>` : ''}
+      </a>`;
+  };
+
+  const desktopEl = $('header-indices');
+  if (desktopEl) {
+    desktopEl.innerHTML = items.map((item) => renderMinimalLink(item, false)).join('');
+  }
+  const mobileEl = $('mobile-indices');
+  if (mobileEl) {
+    mobileEl.innerHTML = items.map((item) => renderMinimalLink(item, true)).join('');
+  }
+}
+
 function updateRefreshTimestampUI() {
   const label = state.lastPriceRefresh
     ? `Updated ${state.lastPriceRefresh.toLocaleTimeString('en-IN', {
@@ -125,6 +185,7 @@ function renderActiveView() {
     renderPortfolioView(portfolioEl, {
       portfolio: state.portfolio,
       snapshots: state.snapshots,
+      priceCache: state.priceCache,
       onRiskSave: handleRiskSave,
       onOpenCapitalModal: openCapitalModal,
       onAddTrade: () => openTradeModal(null),
@@ -160,6 +221,7 @@ async function handleRiskSave(symbol, exchange, riskPerShare) {
   }
 
   recomputePortfolio();
+  renderHeaderIndices();
   renderActiveView();
 
   try {
@@ -184,24 +246,24 @@ async function loadDataAndRender({ forcePrices = false } = {}) {
     renderActiveView();
 
     const openTickers = state.portfolio.holdings.map((h) => h.ticker);
-    if (openTickers.length > 0) {
-      const { updated, skipped } = await refreshPricesIfNeeded(
-        openTickers,
-        state.priceCache,
-        forcePrices
-      );
-      if (!skipped && updated.length > 0) {
-        const map = new Map(state.priceCache.map((p) => [p.symbol, p]));
-        for (const row of updated) map.set(row.symbol, row);
-        state.priceCache = [...map.values()];
-        state.lastPriceRefresh = new Date();
-        updateRefreshTimestampUI();
-        recomputePortfolio();
-        renderActiveView();
-        if (forcePrices) showToast(`Refreshed ${updated.length} live prices`);
-      } else if (forcePrices) {
-        showToast('Prices are already up to date');
-      }
+    const tickersToRefresh = ['^NSEI', '^NSEBANK', ...openTickers];
+    const { updated, skipped } = await refreshPricesIfNeeded(
+      tickersToRefresh,
+      state.priceCache,
+      forcePrices
+    );
+    if (!skipped && updated.length > 0) {
+      const map = new Map(state.priceCache.map((p) => [p.symbol, p]));
+      for (const row of updated) map.set(row.symbol, row);
+      state.priceCache = [...map.values()];
+      state.lastPriceRefresh = new Date();
+      updateRefreshTimestampUI();
+      recomputePortfolio();
+      renderHeaderIndices();
+      renderActiveView();
+      if (forcePrices) showToast(`Refreshed ${updated.length} live prices`);
+    } else if (forcePrices) {
+      showToast('Prices are already up to date');
     }
   } catch (err) {
     console.error(err);
