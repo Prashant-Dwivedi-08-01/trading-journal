@@ -342,11 +342,19 @@ export function renderPortfolioView(
                   const breachTooltip = h.isRiskBreached
                     ? `Exceeds 1.2% cap by ${formatINR(h.excessRisk)}`
                     : `Within 1.2% cap (${formatINR(kpis.maxAllowedRiskPerStock)})`;
+                  const tvUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(
+                    `${h.exchange}:${h.symbol}`
+                  )}`;
                   return `
                   <tr data-holding-symbol="${escapeHtml(h.symbol)}"
                       class="holding-row cursor-pointer hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors">
                     <td class="py-3 px-4 font-semibold text-slate-900 dark:text-white">
-                      <div>${escapeHtml(h.symbol)}</div>
+                      <a href="${escapeHtml(tvUrl)}" target="_blank" rel="noopener noreferrer"
+                         title="Open ${escapeHtml(h.symbol)} chart on TradingView"
+                         class="group inline-flex items-center gap-1 hover:text-emerald-600 dark:hover:text-emerald-400 transition">
+                        <span>${escapeHtml(h.symbol)}</span>
+                        <span class="text-[11px] opacity-40 group-hover:opacity-100">↗</span>
+                      </a>
                       <div class="text-[11px] font-normal text-slate-400">${escapeHtml(h.exchange)} · ${h.legs?.length || 0} leg${(h.legs?.length || 0) === 1 ? '' : 's'}</div>
                     </td>
                     <td class="py-3 px-3 text-right tabular-nums">${Number(h.openQty.toFixed(4))}</td>
@@ -409,12 +417,20 @@ export function renderPortfolioView(
               const riskBadgeClass = h.isRiskBreached
                 ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/60 dark:text-rose-200 font-semibold'
                 : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
+              const tvUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(
+                `${h.exchange}:${h.symbol}`
+              )}`;
               return `
               <div data-holding-symbol="${escapeHtml(h.symbol)}" class="holding-row p-4 space-y-3 cursor-pointer">
                 <div class="flex items-start justify-between gap-2">
                   <div>
                     <div class="flex items-center gap-1.5">
-                      <span class="font-bold text-slate-900 dark:text-white">${escapeHtml(h.symbol)}</span>
+                      <a href="${escapeHtml(tvUrl)}" target="_blank" rel="noopener noreferrer"
+                         title="Open ${escapeHtml(h.symbol)} chart on TradingView"
+                         class="inline-flex items-center gap-1 font-bold text-slate-900 dark:text-white hover:text-emerald-600 dark:hover:text-emerald-400 transition">
+                        <span>${escapeHtml(h.symbol)}</span>
+                        <span class="text-[11px] opacity-50">↗</span>
+                      </a>
                       <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500">${escapeHtml(h.exchange)}</span>
                     </div>
                     <div class="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
@@ -523,10 +539,10 @@ export function renderPortfolioView(
     });
   });
 
-  // Wire row click to open Entries/Exits popup (ignore clicks on input/button/label)
+  // Wire row click to open Entries/Exits popup (ignore clicks on input/button/label/link)
   container.querySelectorAll('.holding-row').forEach((row) => {
     row.addEventListener('click', (e) => {
-      if (e.target.closest('input, button, label')) return;
+      if (e.target.closest('input, button, label, a')) return;
       onViewHoldingHistory?.(row.dataset.holdingSymbol);
     });
   });
