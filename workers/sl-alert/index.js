@@ -1,6 +1,14 @@
 import { computeFIFO, formatINR } from '../../public/js/calc.js';
 import { isMarketHoursIST, evaluateSlAlerts } from './sl-check.js';
 
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 async function supabaseFetch(env, path, options = {}) {
   const url = `${env.SUPABASE_URL.replace(/\/$/, '')}${path}`;
   const res = await fetch(url, {
@@ -217,9 +225,89 @@ async function runAlertCheck(env, { force = false } = {}) {
   };
 }
 
+async function sendNotesReminderEmail(env, toEmail, notes) {
+  const subject = `Trading Journal: ${notes.length} Pending Follow-up Note${
+    notes.length === 1 ? '' : 's'
+  }`;
+
+  const listHtml = notes
+    .map(
+      (n) =>
+        `<li style="margin-bottom:8px;line-height:1.5;color:#0f172a;">${escapeHtml(
+          n.content
+        )}</li>`
+    )
+    .join('');
+
+  const html = `
+    <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0f172a;max-width:600px;">
+      <h2 style="margin:0 0 8px;color:#d97706;">Pending Follow-up Notes</h2>
+      <p style="margin:0 0 14px;font-size:14px;color:#475569;">
+        You have <strong>${notes.length}</strong> pending follow-up note${
+    notes.length === 1 ? '' : 's'
+  } in your Trading Journal:
+      </p>
+      <ul style="padding-left:20px;margin:0 0 16px;font-size:14px;">
+        ${listHtml}
+      </ul>
+      <p style="margin:0;font-size:12px;color:#64748b;">
+        Mark items done in Trading Journal to stop receiving this daily reminder.
+      </p>
+    </div>
+  `;
+
+  const text = notes.map((n, i) => `${i + 1}. ${n.content}`).join('\n');
+
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.RESEND_API_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: env.RESEND_FROM || 'Trading Journal <onboarding@resend.dev>',
+      to: [toEmail],
+      subject,
+      html,
+      text,
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Resend API error (${res.status}): ${errText}`);
+  }
+}
+
+async function runNotesReminder(env) {
+  const userId = env.OWNER_USER_ID;
+  const notes = await supabaseFetch(
+    env,
+    `/rest/v1/follow_up_notes?user_id=eq.${encodeURIComponent(
+      userId
+    )}&select=*&order=created_at.asc`
+  );
+
+  if (!notes || notes.length === 0) {
+    return { status: 'no_pending_notes', count: 0 };
+  }
+
+  const toEmail = await getOwnerEmail(env);
+  await sendNotesReminderEmail(env, toEmail, notes);
+
+  return {
+    status: 'notes_reminded',
+    count: notes.length,
+  };
+}
+
 export default {
-  async scheduled(_event, env, ctx) {
-    ctx.waitUntil(runAlertCheck(env));
+  async scheduled(event, env, ctx) {
+    if (event.cron === '35 14 * * *') {
+      ctx.waitUntil(runNotesReminder(env));
+    } else {
+      ctx.waitUntil(runAlertCheck(env));
+    }
   },
 
   // Optional HTTP trigger for manual testing (requires ?secret=ALERT_TEST_SECRET)
@@ -227,6 +315,13 @@ export default {
     const url = new URL(request.url);
     if (!env.ALERT_TEST_SECRET || url.searchParams.get('secret') !== env.ALERT_TEST_SECRET) {
       return new Response('Unauthorized', { status: 401 });
+    }
+    const type = url.searchParams.get('type');
+    if (type === 'notes') {
+      const result = await runNotesReminder(env);
+      return new Response(JSON.stringify(result, null, 2), {
+        headers: { 'Content-Type': 'application/json' },
+      });
     }
     const force = url.searchParams.get('force') === '1';
     const result = await runAlertCheck(env, { force });

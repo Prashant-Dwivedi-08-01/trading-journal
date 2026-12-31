@@ -8,7 +8,7 @@ const PRICE_STALE_MS = 2 * 60 * 1000; // 2 minutes client-side throttle
  */
 export async function fetchAllUserData(userId) {
   const supabase = await getSupabase();
-  const [tradesRes, capitalRes, priceRes, snapshotsRes, riskRes] = await Promise.all([
+  const [tradesRes, capitalRes, priceRes, snapshotsRes, riskRes, notesRes] = await Promise.all([
     supabase
       .from('trades')
       .select('*')
@@ -28,6 +28,11 @@ export async function fetchAllUserData(userId) {
       .eq('user_id', userId)
       .order('snapshot_date', { ascending: true }),
     supabase.from('position_risk').select('*').eq('user_id', userId),
+    supabase
+      .from('follow_up_notes')
+      .select('*')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: true }),
   ]);
 
   for (const res of [tradesRes, capitalRes, priceRes, snapshotsRes, riskRes]) {
@@ -40,6 +45,7 @@ export async function fetchAllUserData(userId) {
     priceCache: priceRes.data || [],
     snapshots: snapshotsRes.data || [],
     positionRisk: riskRes.data || [],
+    notes: notesRes.error ? [] : notesRes.data || [],
   };
 }
 
@@ -208,6 +214,33 @@ export async function upsertPositionRisk(userId, symbol, exchange, riskPerShare)
 
   if (error) throw error;
   return data;
+}
+
+/**
+ * Add a follow-up note.
+ */
+export async function addFollowUpNote(userId, content) {
+  const supabase = await getSupabase();
+  const { data, error } = await supabase
+    .from('follow_up_notes')
+    .insert({ user_id: userId, content })
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Delete a follow-up note by ID.
+ */
+export async function deleteFollowUpNote(userId, noteId) {
+  const supabase = await getSupabase();
+  const { error } = await supabase
+    .from('follow_up_notes')
+    .delete()
+    .eq('id', noteId)
+    .eq('user_id', userId);
+  if (error) throw error;
 }
 
 /**

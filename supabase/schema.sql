@@ -97,3 +97,18 @@ CREATE POLICY "Owner full access position_risk" ON public.position_risk
 
 CREATE POLICY "Authenticated read/write price_cache" ON public.price_cache
     FOR ALL USING (auth.role() = 'authenticated') WITH CHECK (auth.role() = 'authenticated');
+
+-- 6. Follow-up Notes (pending reminders; EOD email sent when non-empty)
+CREATE TABLE IF NOT EXISTS public.follow_up_notes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    content TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_notes_user_created ON public.follow_up_notes (user_id, created_at ASC);
+
+ALTER TABLE public.follow_up_notes ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Owner full access follow_up_notes" ON public.follow_up_notes
+    FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);

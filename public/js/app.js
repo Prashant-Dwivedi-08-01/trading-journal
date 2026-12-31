@@ -10,6 +10,8 @@ import {
   deleteCapitalEntry,
   upsertPositionRisk,
   refreshPricesIfNeeded,
+  addFollowUpNote,
+  deleteFollowUpNote,
 } from './api.js';
 import { parseZerodhaFile } from './importer.js';
 import { renderPortfolioView } from './ui-portfolio.js';
@@ -23,6 +25,7 @@ const state = {
   priceCache: [],
   snapshots: [],
   positionRisk: [],
+  notes: [],
   portfolio: null,
   lastPriceRefresh: null,
   pendingImport: null,
@@ -241,8 +244,11 @@ async function loadDataAndRender({ forcePrices = false } = {}) {
     state.priceCache = data.priceCache;
     state.snapshots = data.snapshots;
     state.positionRisk = data.positionRisk;
+    state.notes = data.notes || [];
 
     recomputePortfolio();
+    renderHeaderIndices();
+    updateNotesBadge();
     renderActiveView();
 
     const openTickers = state.portfolio.holdings.map((h) => h.ticker);
@@ -549,6 +555,98 @@ function closeHistoryModal() {
   $('modal-history').classList.add('hidden');
 }
 
+// --- Modal 5: Follow-up Notes ---
+function updateNotesBadge() {
+  const badge = $('notes-badge');
+  const btn = $('btn-notes');
+  if (!badge || !btn) return;
+  const count = state.notes.length;
+  if (count > 0) {
+    badge.textContent = count > 9 ? '9+' : String(count);
+    badge.classList.remove('hidden');
+    btn.classList.add('text-amber-600', 'dark:text-amber-400');
+  } else {
+    badge.classList.add('hidden');
+    btn.classList.remove('text-amber-600', 'dark:text-amber-400');
+  }
+}
+
+function renderNotesList() {
+  const listEl = $('notes-list');
+  if (!listEl) return;
+  if (!state.notes.length) {
+    listEl.innerHTML =
+      '<div class="text-xs text-slate-400 text-center py-6">No pending follow-up notes. You are all caught up!</div>';
+    return;
+  }
+
+  listEl.innerHTML = state.notes
+    .map((n) => {
+      const dt = n.created_at
+        ? new Date(n.created_at).toLocaleString('en-IN', {
+            timeZone: 'Asia/Kolkata',
+            month: 'short',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+          })
+        : '';
+      return `
+      <div class="flex items-start justify-between gap-3 py-2.5 border-b border-slate-100 dark:border-slate-800 last:border-0 text-xs">
+        <div class="min-w-0">
+          <p class="text-slate-800 dark:text-slate-100 leading-relaxed break-words">${escapeHtml(n.content)}</p>
+          ${dt ? `<span class="text-[10px] text-slate-400 tabular-nums">${escapeHtml(dt)}</span>` : ''}
+        </div>
+        <button type="button" data-del-note="${escapeHtml(n.id)}"
+          class="shrink-0 px-2 py-1 rounded bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 dark:bg-slate-800 dark:hover:bg-emerald-900/40 dark:hover:text-emerald-300 text-slate-600 dark:text-slate-300 font-medium transition">
+          ✓ Done
+        </button>
+      </div>`;
+    })
+    .join('');
+
+  listEl.querySelectorAll('[data-del-note]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await deleteFollowUpNote(state.user.id, btn.dataset.delNote);
+        state.notes = state.notes.filter((n) => String(n.id) !== String(btn.dataset.delNote));
+        updateNotesBadge();
+        renderNotesList();
+        showToast('Follow-up marked done');
+      } catch (err) {
+        showToast(err.message || 'Failed to remove note', true);
+      }
+    });
+  });
+}
+
+function openNotesModal() {
+  $('note-input').value = '';
+  renderNotesList();
+  $('modal-notes').classList.remove('hidden');
+  $('note-input').focus();
+}
+
+function closeNotesModal() {
+  $('modal-notes').classList.add('hidden');
+}
+
+async function handleNoteSubmit(e) {
+  e.preventDefault();
+  const content = $('note-input').value.trim();
+  if (!content) return;
+  try {
+    const created = await addFollowUpNote(state.user.id, content);
+    state.notes.push(created);
+    $('note-input').value = '';
+    updateNotesBadge();
+    renderNotesList();
+    showToast('Note added');
+  } catch (err) {
+    showToast(err.message || 'Failed to add note', true);
+  }
+}
+
 // --- Modal: Capital Ledger ---
 function renderCapitalList() {
   const listEl = $('capital-list');
@@ -779,6 +877,11 @@ async function bootstrap() {
 
   // Wire History Modal
   $('btn-close-history-modal').addEventListener('click', closeHistoryModal);
+
+  // Wire Notes Modal
+  $('btn-notes')?.addEventListener('click', openNotesModal);
+  $('btn-close-notes-modal')?.addEventListener('click', closeNotesModal);
+  $('notes-form')?.addEventListener('submit', handleNoteSubmit);
 
   // Wire Capital Modal
   $('btn-close-capital-modal').addEventListener('click', closeCapitalModal);

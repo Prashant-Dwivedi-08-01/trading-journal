@@ -3,6 +3,6 @@ main = "index.js"
 compatibility_date = "2025-01-01"
 
 [triggers]
-# Every 1 minute from 03:00 to 10:59 UTC (08:30 to 16:29 IST), Mon-Fri.
-# Worker filters to exact 09:15 - 15:30 IST market hours.
-crons = ["* 3-10 * * 1-5"]
+# 1) Every 1 minute from 03:00 to 10:59 UTC (08:30 to 16:29 IST), Mon-Fri for SL alerts.
+# 2) Daily at 14:35 UTC (20:05 IST / 8:05 PM IST) for EOD pending follow-up notes reminder.
+crons = ["* 3-10 * * 1-5", "35 14 * * *"]
