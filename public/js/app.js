@@ -318,7 +318,19 @@ function openTradeModal(trade = null, presetHolding = null) {
     $('trade-exchange').value = trade ? trade.exchange : 'NSE';
     $('trade-type').value = trade ? trade.trade_type : 'BUY';
     $('trade-date').value = trade ? trade.trade_date : new Date().toISOString().slice(0, 10);
-    $('trade-time').value = getNowTimeIST();
+    if (trade && trade.executed_at) {
+      const dt = new Date(trade.executed_at);
+      $('trade-time').value = !Number.isNaN(dt.getTime())
+        ? new Intl.DateTimeFormat('en-GB', {
+            timeZone: 'Asia/Kolkata',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+          }).format(dt)
+        : getNowTimeIST();
+    } else {
+      $('trade-time').value = getNowTimeIST();
+    }
     $('trade-qty').value = trade ? trade.quantity : '';
     $('trade-price').value = trade ? trade.price : '';
     $('trade-fees').value = trade ? trade.fees : '0';
@@ -485,7 +497,9 @@ function openHistoryModal(symbol, mode = 'holding') {
               <td class="py-2 px-2 text-right tabular-nums">${Number(leg.quantity.toFixed(4))}</td>
               <td class="py-2 px-2 text-right tabular-nums">${formatINR(leg.price)}</td>
               <td class="py-2 px-2 text-right tabular-nums font-medium">${formatINR(leg.quantity * leg.price)}</td>
-              <td class="py-2 px-3 text-right">
+              <td class="py-2 px-3 text-right whitespace-nowrap">
+                <button type="button" data-edit-leg="${escapeHtml(leg.id)}"
+                  class="btn-edit-leg text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white font-medium mr-2">Edit</button>
                 <button type="button" data-del-leg="${escapeHtml(leg.id)}"
                   class="btn-del-leg text-rose-600 hover:text-rose-700 font-medium">Delete</button>
               </td>
@@ -495,6 +509,17 @@ function openHistoryModal(symbol, mode = 'holding') {
       </tbody>
     </table>
   `;
+
+  $('history-modal-body')
+    .querySelectorAll('.btn-edit-leg')
+    .forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const legTrade = state.trades.find((t) => String(t.id) === String(btn.dataset.editLeg));
+        if (!legTrade) return;
+        closeHistoryModal();
+        openTradeModal(legTrade);
+      });
+    });
 
   $('history-modal-body')
     .querySelectorAll('.btn-del-leg')
