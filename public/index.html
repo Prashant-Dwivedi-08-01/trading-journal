@@ -60,7 +60,7 @@
   <div id="app-shell" class="hidden min-h-screen flex flex-col">
     <!-- Desktop Top Navigation (md and above) -->
     <header class="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+      <div class="max-w-7xl mx-auto px-3 sm:px-6 h-12 sm:h-14 flex items-center justify-between gap-2 sm:gap-3">
         <div class="flex items-center gap-4">
           <div class="flex items-center gap-2">
             <img src="/icon.svg" alt="" class="w-7 h-7 rounded-md" />
@@ -115,26 +115,26 @@
     </header>
 
     <!-- Main Content -->
-    <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 mobile-pb-safe">
-      <div id="mobile-indices" class="md:hidden grid grid-cols-2 gap-2 mb-3"></div>
+    <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-3 sm:py-5 mobile-pb-safe">
+      <div id="mobile-indices" class="md:hidden grid grid-cols-2 gap-2 mb-2.5"></div>
       <div id="view-portfolio"></div>
       <div id="view-tradebook" class="hidden"></div>
     </main>
 
     <!-- Mobile Fixed Bottom Navigation (below md) -->
     <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur mobile-bottom-nav">
-      <div class="grid grid-cols-3 h-14">
+      <div class="grid grid-cols-3 h-12">
         <button type="button" data-nav-tab="portfolio" class="mobile-tab">
-          <span class="text-base leading-none mb-0.5">📊</span>
+          <span class="text-sm leading-none mb-0.5">📊</span>
           <span>Portfolio</span>
         </button>
         <button type="button" data-nav-tab="tradebook" class="mobile-tab">
-          <span class="text-base leading-none mb-0.5">📒</span>
+          <span class="text-sm leading-none mb-0.5">📒</span>
           <span>Tradebook</span>
         </button>
         <button id="btn-mobile-add" type="button"
-          class="flex flex-col items-center justify-center py-2 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-          <span class="text-base leading-none mb-0.5">＋</span>
+          class="flex flex-col items-center justify-center py-1.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+          <span class="text-sm leading-none mb-0.5">＋</span>
           <span>Add</span>
         </button>
       </div>

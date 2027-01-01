@@ -162,20 +162,20 @@ export function renderTradebookView(
                   ? 'text-emerald-600 dark:text-emerald-400'
                   : 'text-rose-600 dark:text-rose-400';
               return `
-              <div data-closed-symbol="${escapeHtml(t.symbol)}" class="closed-row p-4 space-y-2.5 cursor-pointer">
+              <div data-closed-symbol="${escapeHtml(t.symbol)}" class="closed-row p-3 space-y-2 cursor-pointer">
                 <div class="flex items-start justify-between gap-2">
                   <div>
-                    <div class="font-bold text-slate-900 dark:text-white">${escapeHtml(t.symbol)}</div>
+                    <div class="text-[13px] font-bold text-slate-900 dark:text-white">${escapeHtml(t.symbol)}</div>
                     <div class="text-[11px] text-slate-400 tabular-nums">
                       ${escapeHtml(t.firstEntryDate)} → ${escapeHtml(t.closeDate)}
                     </div>
                   </div>
                   <div class="text-right tabular-nums ${pnlClass}">
-                    <div class="font-bold text-sm">${formatINR(t.realizedPnL)}</div>
-                    <div class="text-xs">${formatPct(t.realizedPnLPct)}</div>
+                    <div class="font-bold text-[13px]">${formatINR(t.realizedPnL)}</div>
+                    <div class="text-[11px]">${formatPct(t.realizedPnLPct)}</div>
                   </div>
                 </div>
-                <div class="grid grid-cols-3 gap-2 text-xs bg-slate-50 dark:bg-slate-800/50 rounded-lg p-2.5 tabular-nums">
+                <div class="grid grid-cols-3 gap-2 text-[11px] bg-slate-50 dark:bg-slate-800/50 rounded-lg p-2 tabular-nums">
                   <div>
                     <div class="text-slate-400">Qty</div>
                     <div class="font-semibold text-slate-800 dark:text-slate-200">${Number(t.qty.toFixed(4))}</div>

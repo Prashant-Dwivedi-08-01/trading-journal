@@ -157,115 +157,115 @@ export function renderPortfolioView(
 
   container.innerHTML = `
     <!-- KPI Summary Grid -->
-    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 mb-4 sm:mb-6">
       <!-- Prominent Active Risk Card -->
-      <div class="col-span-2 lg:col-span-1 rounded-xl border ${riskCardBorder} p-4 shadow-sm">
-        <div class="flex items-center justify-between gap-2 mb-1">
-          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Current Open Risk</span>
+      <div class="col-span-2 lg:col-span-1 rounded-xl border ${riskCardBorder} p-3 sm:p-4 shadow-sm">
+        <div class="flex items-center justify-between gap-2 mb-0.5 sm:mb-1">
+          <span class="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Current Open Risk</span>
           ${
             hasBreaches
-              ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-700 dark:bg-rose-900/60 dark:text-rose-200">
+              ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-semibold bg-rose-100 text-rose-700 dark:bg-rose-900/60 dark:text-rose-200">
                    ⚠ ${kpis.breachedPositionsCount} &gt; 1.2% cap
                  </span>`
-              : `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+              : `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-medium bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
                    Within 1.2% cap
                  </span>`
           }
         </div>
-        <div class="text-2xl font-bold tabular-nums ${
+        <div class="text-lg sm:text-2xl font-bold tabular-nums ${
           hasBreaches ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'
         }">${formatINR(kpis.totalPortfolioRisk)}</div>
-        <div class="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+        <div class="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 tabular-nums">
           ${kpis.totalPortfolioRiskPct.toFixed(2)}% of ${formatINR(kpis.totalAccountValue)}
         </div>
-        <div class="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
+        <div class="mt-0.5 text-[10px] sm:text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
           1.2% per-stock cap: ${formatINR(kpis.maxAllowedRiskPerStock)}
         </div>
       </div>
 
       <!-- Total Account Value -->
-      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
-        <div class="flex items-center justify-between gap-1 mb-1">
-          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Account Value</span>
-          <span class="text-xs font-semibold tabular-nums px-1.5 py-0.5 rounded ${
+      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 sm:p-4 shadow-sm">
+        <div class="flex items-center justify-between gap-1 mb-0.5 sm:mb-1">
+          <span class="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Account Value</span>
+          <span class="text-[10px] sm:text-xs font-semibold tabular-nums px-1.5 py-0.5 rounded ${
             kpis.accountGrowthPct >= 0
               ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
               : 'bg-rose-50 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300'
           }">${formatPct(kpis.accountGrowthPct)}</span>
         </div>
-        <div class="text-xl sm:text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
+        <div class="text-base sm:text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
           ${formatINR(kpis.totalAccountValue)}
         </div>
-        <div class="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-          Net Capital: ${formatINR(kpis.netCapital)}
+        <div class="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+          Net: ${formatINR(kpis.netCapital)}
         </div>
       </div>
 
       <!-- Holdings Value vs Invested -->
-      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
-        <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Holdings Value</div>
-        <div class="text-xl sm:text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
+      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 sm:p-4 shadow-sm">
+        <div class="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-0.5 sm:mb-1">Holdings Value</div>
+        <div class="text-base sm:text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
           ${formatINR(kpis.totalCurrentValue)}
         </div>
-        <div class="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+        <div class="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 tabular-nums">
           Invested: ${formatINR(kpis.totalInvestedValue)}
         </div>
       </div>
 
       <!-- Unrealized P&L -->
-      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
-        <div class="flex items-center justify-between gap-1 mb-1">
-          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Unrealized P&amp;L</span>
-          <span class="text-xs font-semibold tabular-nums ${pnlColorClass(kpis.totalUnrealizedPnL)}">
+      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 sm:p-4 shadow-sm">
+        <div class="flex items-center justify-between gap-1 mb-0.5 sm:mb-1">
+          <span class="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Unrealized P&amp;L</span>
+          <span class="text-[10px] sm:text-xs font-semibold tabular-nums ${pnlColorClass(kpis.totalUnrealizedPnL)}">
             ${formatPct(kpis.totalUnrealizedPnLPct)}
           </span>
         </div>
-        <div class="text-xl sm:text-2xl font-bold tabular-nums ${pnlColorClass(kpis.totalUnrealizedPnL)}">
+        <div class="text-base sm:text-2xl font-bold tabular-nums ${pnlColorClass(kpis.totalUnrealizedPnL)}">
           ${formatINR(kpis.totalUnrealizedPnL)}
         </div>
-        <div class="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+        <div class="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 tabular-nums">
           ${holdings.length} open position${holdings.length === 1 ? '' : 's'}
         </div>
       </div>
 
       <!-- Day's P&L -->
-      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
-        <div class="flex items-center justify-between gap-1 mb-1">
-          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Day&apos;s P&amp;L</span>
-          <span class="text-xs font-semibold tabular-nums ${pnlColorClass(kpis.totalDaysPnL)}">
+      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 sm:p-4 shadow-sm">
+        <div class="flex items-center justify-between gap-1 mb-0.5 sm:mb-1">
+          <span class="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Day&apos;s P&amp;L</span>
+          <span class="text-[10px] sm:text-xs font-semibold tabular-nums ${pnlColorClass(kpis.totalDaysPnL)}">
             ${formatPct(kpis.totalDaysPnLPct)}
           </span>
         </div>
-        <div class="text-lg sm:text-xl font-bold tabular-nums ${pnlColorClass(kpis.totalDaysPnL)}">
+        <div class="text-base sm:text-xl font-bold tabular-nums ${pnlColorClass(kpis.totalDaysPnL)}">
           ${formatINR(kpis.totalDaysPnL)}
         </div>
       </div>
 
       <!-- Realized P&L -->
-      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
-        <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Realized P&amp;L</div>
-        <div class="text-lg sm:text-xl font-bold tabular-nums ${pnlColorClass(kpis.totalRealizedPnL)}">
+      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 sm:p-4 shadow-sm">
+        <div class="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-0.5 sm:mb-1">Realized P&amp;L</div>
+        <div class="text-base sm:text-xl font-bold tabular-nums ${pnlColorClass(kpis.totalRealizedPnL)}">
           ${formatINR(kpis.totalRealizedPnL)}
         </div>
       </div>
 
       <!-- Available Cash -->
-      <div class="col-span-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm flex items-center justify-between gap-3">
+      <div class="col-span-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 sm:p-4 shadow-sm flex items-center justify-between gap-3">
         <div>
-          <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Available Cash</div>
-          <div class="text-lg sm:text-xl font-bold tabular-nums text-slate-900 dark:text-white">
+          <div class="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-0.5 sm:mb-1">Available Cash</div>
+          <div class="text-base sm:text-xl font-bold tabular-nums text-slate-900 dark:text-white">
             ${formatINR(kpis.availableCash)}
           </div>
         </div>
         <button id="btn-quick-capital" type="button"
-          class="px-3 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition whitespace-nowrap">
+          class="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg text-[11px] sm:text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition whitespace-nowrap">
           + Deposit / Withdraw
         </button>
       </div>
     </section>
 
     <!-- Account Growth Chart -->
-    <section class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm mb-6">
+    <section class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-5 shadow-sm mb-4 sm:mb-6">
       <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
           <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Account Growth</h2>
@@ -446,27 +446,27 @@ export function renderPortfolioView(
                 `${h.exchange}:${h.symbol}`
               )}`;
               return `
-              <div class="p-4 space-y-3">
+              <div class="p-3 space-y-2">
                 <div class="flex items-start justify-between gap-2">
                   <div>
                     <div class="flex items-center gap-1.5">
                       <a href="${escapeHtml(tvUrl)}" target="_blank" rel="noopener noreferrer"
                          title="Open ${escapeHtml(h.symbol)} chart on TradingView"
-                         class="inline-flex items-center gap-1 font-bold text-slate-900 dark:text-white hover:text-emerald-600 dark:hover:text-emerald-400 transition">
+                         class="inline-flex items-center gap-1 text-[13px] font-bold text-slate-900 dark:text-white hover:text-emerald-600 dark:hover:text-emerald-400 transition">
                         <span>${escapeHtml(h.symbol)}</span>
-                        <span class="text-[11px] opacity-50">↗</span>
+                        <span class="text-[10px] opacity-50">↗</span>
                       </a>
                       <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500">${escapeHtml(h.exchange)}</span>
                     </div>
-                    <div class="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
                       LTP: <span class="font-medium text-slate-800 dark:text-slate-200">${formatINR(h.ltp)}</span>
                       <span class="ml-1 ${pnlColorClass(h.dayChangePct)}">(${formatPct(h.dayChangePct)})</span>
                     </div>
                   </div>
-                  <div class="flex items-start gap-2">
+                  <div class="flex items-start gap-1.5">
                     <div class="text-right tabular-nums ${pnlColorClass(h.unrealizedPnL)}">
-                      <div class="font-bold text-sm">${formatINR(h.unrealizedPnL)}</div>
-                      <div class="text-xs">${formatPct(h.unrealizedPnLPct)}</div>
+                      <div class="font-bold text-[13px]">${formatINR(h.unrealizedPnL)}</div>
+                      <div class="text-[11px]">${formatPct(h.unrealizedPnLPct)}</div>
                     </div>
                     <button type="button" data-alert-holding="${escapeHtml(h.symbol)}"
                       title="${
@@ -492,7 +492,7 @@ export function renderPortfolioView(
                   </div>
                 </div>
 
-                <div class="grid grid-cols-3 gap-2 text-xs bg-slate-50 dark:bg-slate-800/50 rounded-lg p-2.5 tabular-nums">
+                <div class="grid grid-cols-3 gap-2 text-[11px] bg-slate-50 dark:bg-slate-800/50 rounded-lg p-2 tabular-nums">
                   <button type="button" data-holding-symbol="${escapeHtml(h.symbol)}"
                     title="View entries & exits for ${escapeHtml(h.symbol)}"
                     class="qty-history-trigger text-left cursor-pointer group">
@@ -510,18 +510,18 @@ export function renderPortfolioView(
                 </div>
 
                 <!-- Dedicated Risk Strip -->
-                <div class="flex items-center justify-between gap-3 pt-1">
-                  <label class="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-                    <span class="font-medium whitespace-nowrap">Current SL ₹:</span>
+                <div class="flex items-center justify-between gap-2 pt-0.5">
+                  <label class="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                    <span class="font-medium whitespace-nowrap">SL ₹:</span>
                     <input type="number" step="0.05" min="0"
                       value="${h.currentSL ? h.currentSL : ''}"
                       placeholder="SL ₹"
                       data-risk-symbol="${escapeHtml(h.symbol)}"
                       data-risk-exchange="${escapeHtml(h.exchange)}"
                       data-prev-risk="${h.currentSL}"
-                      class="risk-input no-spinner w-24 text-right tabular-nums px-2 py-1.5 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                      class="risk-input no-spinner w-20 text-right tabular-nums px-2 py-1 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
                   </label>
-                  <div class="px-2.5 py-1 rounded-lg text-xs tabular-nums ${riskBadgeClass}"
+                  <div class="px-2 py-1 rounded-md text-[11px] tabular-nums ${riskBadgeClass}"
                        title="${
                          h.isRiskBreached
                            ? `Exceeds 1.2% cap by ${formatINR(h.excessRisk)}`
