@@ -217,6 +217,38 @@ export async function upsertPositionRisk(userId, symbol, exchange, riskPerShare)
 }
 
 /**
+ * Upsert or clear a stock's price alert on position_risk (preserves existing risk_per_share).
+ */
+export async function upsertPriceAlert(
+  userId,
+  symbol,
+  exchange,
+  { alertPrice = null, alertCondition = null, currentSL = 0 } = {}
+) {
+  const supabase = await getSupabase();
+  const payload = {
+    user_id: userId,
+    symbol,
+    exchange,
+    risk_per_share: Math.max(0, Number(currentSL) || 0),
+    alert_price: alertPrice && alertPrice > 0 ? Number(alertPrice) : null,
+    alert_condition: alertPrice && alertPrice > 0 ? alertCondition : null,
+    price_alert_sent_at: null,
+    price_alert_value: null,
+    updated_at: new Date().toISOString(),
+  };
+
+  const { data, error } = await supabase
+    .from('position_risk')
+    .upsert(payload, { onConflict: 'user_id,symbol,exchange' })
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+/**
  * Add a follow-up note.
  */
 export async function addFollowUpNote(userId, content) {

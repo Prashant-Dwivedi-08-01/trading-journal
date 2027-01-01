@@ -74,3 +74,66 @@ export function evaluateSlAlerts({ holdings, positionRisk, priceMap }) {
 
   return triggered;
 }
+
+/**
+ * Evaluate which open holdings have met their Price Alert condition (ABOVE / BELOW)
+ * and have not yet been alerted for that alert_price.
+ * @param {Object} params
+ * @param {Array<Object>} params.holdings
+ * @param {Array<Object>} params.positionRisk
+ * @param {Map<string, Object>} params.priceMap
+ * @returns {Array<Object>}
+ */
+export function evaluatePriceAlerts({ holdings, positionRisk, priceMap }) {
+  const riskBySymbol = new Map();
+  for (const row of positionRisk || []) {
+    if (row && row.symbol) {
+      riskBySymbol.set(normalizeSymbol(row.symbol), row);
+    }
+  }
+
+  const triggered = [];
+
+  for (const h of holdings || []) {
+    if (!(h.openQty > 0)) continue;
+    const riskRow = riskBySymbol.get(h.symbol);
+    if (!riskRow) continue;
+
+    const alertPrice = Number(riskRow.alert_price) || 0;
+    const alertCondition = riskRow.alert_condition;
+    if (!(alertPrice > 0) || (alertCondition !== 'ABOVE' && alertCondition !== 'BELOW')) {
+      continue;
+    }
+
+    const quote = priceMap.get(h.ticker);
+    if (!quote || quote.error || typeof quote.ltp !== 'number') continue;
+
+    const ltp = Number(quote.ltp);
+    if (!(ltp > 0)) continue;
+
+    const isMet =
+      (alertCondition === 'ABOVE' && ltp > alertPrice) ||
+      (alertCondition === 'BELOW' && ltp < alertPrice);
+
+    if (!isMet) continue;
+
+    const alreadySentForSameAlert =
+      Boolean(riskRow.price_alert_sent_at) &&
+      Number(riskRow.price_alert_value) === alertPrice;
+
+    if (alreadySentForSameAlert) continue;
+
+    triggered.push({
+      symbol: h.symbol,
+      exchange: riskRow.exchange || h.exchange,
+      ticker: h.ticker,
+      openQty: h.openQty,
+      avgBuyPrice: h.avgBuyPrice,
+      alertPrice,
+      alertCondition,
+      ltp,
+    });
+  }
+
+  return triggered;
+}

@@ -71,6 +71,10 @@ CREATE TABLE IF NOT EXISTS public.position_risk (
     risk_per_share NUMERIC(14, 4) NOT NULL DEFAULT 0 CHECK (risk_per_share >= 0),
     sl_alert_sent_at TIMESTAMPTZ,
     sl_alert_sl_value NUMERIC(14, 4),
+    alert_price NUMERIC(14, 4) CHECK (alert_price >= 0),
+    alert_condition TEXT CHECK (alert_condition IN ('ABOVE', 'BELOW')),
+    price_alert_sent_at TIMESTAMPTZ,
+    price_alert_value NUMERIC(14, 4),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (user_id, symbol, exchange)
 );

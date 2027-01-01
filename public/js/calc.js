@@ -334,24 +334,24 @@ export function calculatePortfolio({
     for (const [k, v] of Object.entries(priceCache)) priceMap.set(k, v);
   }
 
-  // Normalize positionRisk lookup by symbol (and symbol::exchange fallback)
+  // Normalize positionRisk lookup by symbol
   const riskMap = new Map();
   if (positionRisk instanceof Map) {
     for (const [k, v] of positionRisk.entries()) {
       const sym = normalizeSymbol(k.split('::')[0]);
-      riskMap.set(sym, Math.max(0, Number(v) || 0));
+      riskMap.set(sym, { risk_per_share: Math.max(0, Number(v) || 0) });
     }
   } else if (Array.isArray(positionRisk)) {
     for (const item of positionRisk) {
       if (item && item.symbol) {
         const sym = normalizeSymbol(item.symbol);
-        riskMap.set(sym, Math.max(0, Number(item.risk_per_share) || 0));
+        riskMap.set(sym, item);
       }
     }
   } else if (positionRisk && typeof positionRisk === 'object') {
     for (const [k, v] of Object.entries(positionRisk)) {
       const sym = normalizeSymbol(k.split('::')[0]);
-      riskMap.set(sym, Math.max(0, Number(v) || 0));
+      riskMap.set(sym, { risk_per_share: Math.max(0, Number(v) || 0) });
     }
   }
 
@@ -424,13 +424,21 @@ export function calculatePortfolio({
   let breachedPositionsCount = 0;
 
   const holdingsWithRisk = valuedHoldings.map((h) => {
-    const currentSL = riskMap.get(h.symbol) ?? 0;
+    const riskRow = riskMap.get(h.symbol);
+    const currentSL = Math.max(0, Number(riskRow?.risk_per_share) || 0);
     const riskPerShare = currentSL > 0 ? Math.max(0, h.avgBuyPrice - currentSL) : 0;
     const totalRisk = h.openQty * riskPerShare;
     const riskPctOfAccount = totalAccountValue > 0 ? (totalRisk / totalAccountValue) * 100 : 0;
     const isRiskBreached =
       totalAccountValue > 0 && totalRisk - maxAllowedRiskPerStock > 1e-9;
     const excessRisk = isRiskBreached ? totalRisk - maxAllowedRiskPerStock : 0;
+
+    const alertPrice = Number(riskRow?.alert_price) > 0 ? Number(riskRow.alert_price) : null;
+    const alertCondition =
+      riskRow?.alert_condition === 'ABOVE' || riskRow?.alert_condition === 'BELOW'
+        ? riskRow.alert_condition
+        : null;
+    const hasPriceAlert = Boolean(alertPrice && alertCondition);
 
     totalPortfolioRisk += totalRisk;
     if (isRiskBreached) {
@@ -445,6 +453,9 @@ export function calculatePortfolio({
       riskPctOfAccount,
       isRiskBreached,
       excessRisk,
+      alertPrice,
+      alertCondition,
+      hasPriceAlert,
     };
   });
 

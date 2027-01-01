@@ -136,6 +136,7 @@ export function renderPortfolioView(
     onOpenCapitalModal,
     onAddTrade,
     onEditHolding,
+    onOpenPriceAlert,
     onViewHoldingHistory,
   }
 ) {
@@ -301,7 +302,7 @@ export function renderPortfolioView(
       <div class="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Open Holdings (${holdings.length})</h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Click any row to view entries &amp; exits · Enter Current SL (₹); positions with risk &gt; 1.2% are flagged red.</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Click Qty to view entries &amp; exits · Enter Current SL (₹); positions with risk &gt; 1.2% are flagged red.</p>
         </div>
         <button id="btn-portfolio-add-trade" type="button"
           class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-sm">
@@ -346,8 +347,7 @@ export function renderPortfolioView(
                     `${h.exchange}:${h.symbol}`
                   )}`;
                   return `
-                  <tr data-holding-symbol="${escapeHtml(h.symbol)}"
-                      class="holding-row cursor-pointer hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors">
+                  <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors">
                     <td class="py-3 px-4 font-semibold text-slate-900 dark:text-white">
                       <a href="${escapeHtml(tvUrl)}" target="_blank" rel="noopener noreferrer"
                          title="Open ${escapeHtml(h.symbol)} chart on TradingView"
@@ -357,7 +357,13 @@ export function renderPortfolioView(
                       </a>
                       <div class="text-[11px] font-normal text-slate-400">${escapeHtml(h.exchange)} · ${h.legs?.length || 0} leg${(h.legs?.length || 0) === 1 ? '' : 's'}</div>
                     </td>
-                    <td class="py-3 px-3 text-right tabular-nums">${Number(h.openQty.toFixed(4))}</td>
+                    <td class="py-3 px-3 text-right tabular-nums">
+                      <button type="button" data-holding-symbol="${escapeHtml(h.symbol)}"
+                        title="View entries & exits for ${escapeHtml(h.symbol)}"
+                        class="qty-history-trigger font-medium underline decoration-dotted underline-offset-4 hover:text-emerald-600 dark:hover:text-emerald-400 transition cursor-pointer">
+                        ${Number(h.openQty.toFixed(4))}
+                      </button>
+                    </td>
                     <td class="py-3 px-3 text-right tabular-nums">${formatINR(h.avgBuyPrice)}</td>
                     <td class="py-3 px-3 text-right tabular-nums font-medium">
                       ${formatINR(h.ltp)}
@@ -397,11 +403,30 @@ export function renderPortfolioView(
                           : 'text-slate-400 dark:text-slate-500'
                       }">${h.riskPctOfAccount.toFixed(2)}%</div>
                     </td>
-                    <td class="py-3 px-4 text-right">
-                      <button type="button" data-edit-holding="${escapeHtml(h.symbol)}"
-                        class="btn-edit-holding px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
-                        Edit
-                      </button>
+                    <td class="py-3 px-4 text-right whitespace-nowrap">
+                      <div class="inline-flex items-center justify-end gap-1.5">
+                        <button type="button" data-alert-holding="${escapeHtml(h.symbol)}"
+                          title="${
+                            h.hasPriceAlert
+                              ? `Alert: LTP ${h.alertCondition === 'ABOVE' ? '>' : '<'} ${formatINR(h.alertPrice)}`
+                              : 'Set Price Alert'
+                          }"
+                          aria-label="Price alert for ${escapeHtml(h.symbol)}"
+                          class="btn-alert-holding p-1.5 rounded-md transition ${
+                            h.hasPriceAlert
+                              ? 'bg-amber-50 text-amber-500 ring-1 ring-amber-300 dark:bg-amber-950/60 dark:text-amber-400 dark:ring-amber-700 shadow-xs'
+                              : 'bg-slate-100 text-slate-400 opacity-60 hover:opacity-100 dark:bg-slate-800 dark:text-slate-500'
+                          }">
+                          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="${h.hasPriceAlert ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+                            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+                          </svg>
+                        </button>
+                        <button type="button" data-edit-holding="${escapeHtml(h.symbol)}"
+                          class="btn-edit-holding px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+                          Edit
+                        </button>
+                      </div>
                     </td>
                   </tr>`;
                 })
@@ -421,7 +446,7 @@ export function renderPortfolioView(
                 `${h.exchange}:${h.symbol}`
               )}`;
               return `
-              <div data-holding-symbol="${escapeHtml(h.symbol)}" class="holding-row p-4 space-y-3 cursor-pointer">
+              <div class="p-4 space-y-3">
                 <div class="flex items-start justify-between gap-2">
                   <div>
                     <div class="flex items-center gap-1.5">
@@ -443,6 +468,23 @@ export function renderPortfolioView(
                       <div class="font-bold text-sm">${formatINR(h.unrealizedPnL)}</div>
                       <div class="text-xs">${formatPct(h.unrealizedPnLPct)}</div>
                     </div>
+                    <button type="button" data-alert-holding="${escapeHtml(h.symbol)}"
+                      title="${
+                        h.hasPriceAlert
+                          ? `Alert: LTP ${h.alertCondition === 'ABOVE' ? '>' : '<'} ${formatINR(h.alertPrice)}`
+                          : 'Set Price Alert'
+                      }"
+                      aria-label="Price alert for ${escapeHtml(h.symbol)}"
+                      class="btn-alert-holding p-1.5 rounded-md transition ${
+                        h.hasPriceAlert
+                          ? 'bg-amber-50 text-amber-500 ring-1 ring-amber-300 dark:bg-amber-950/60 dark:text-amber-400 dark:ring-amber-700'
+                          : 'bg-slate-100 text-slate-400 opacity-60 hover:opacity-100 dark:bg-slate-800 dark:text-slate-500'
+                      }">
+                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="${h.hasPriceAlert ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+                        <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+                      </svg>
+                    </button>
                     <button type="button" data-edit-holding="${escapeHtml(h.symbol)}"
                       class="btn-edit-holding px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
                       Edit
@@ -451,10 +493,12 @@ export function renderPortfolioView(
                 </div>
 
                 <div class="grid grid-cols-3 gap-2 text-xs bg-slate-50 dark:bg-slate-800/50 rounded-lg p-2.5 tabular-nums">
-                  <div>
+                  <button type="button" data-holding-symbol="${escapeHtml(h.symbol)}"
+                    title="View entries & exits for ${escapeHtml(h.symbol)}"
+                    class="qty-history-trigger text-left cursor-pointer group">
                     <div class="text-slate-400">Qty</div>
-                    <div class="font-semibold text-slate-800 dark:text-slate-200">${Number(h.openQty.toFixed(4))}</div>
-                  </div>
+                    <div class="font-semibold text-slate-800 dark:text-slate-200 underline decoration-dotted underline-offset-2 group-hover:text-emerald-600 dark:group-hover:text-emerald-400">${Number(h.openQty.toFixed(4))}</div>
+                  </button>
                   <div>
                     <div class="text-slate-400">Avg Buy</div>
                     <div class="font-semibold text-slate-800 dark:text-slate-200">${formatINR(h.avgBuyPrice)}</div>
@@ -513,6 +557,7 @@ export function renderPortfolioView(
         onOpenCapitalModal,
         onAddTrade,
         onEditHolding,
+        onOpenPriceAlert,
         onViewHoldingHistory,
       });
     });
@@ -534,16 +579,17 @@ export function renderPortfolioView(
         onOpenCapitalModal,
         onAddTrade,
         onEditHolding,
+        onOpenPriceAlert,
         onViewHoldingHistory,
       });
     });
   });
 
-  // Wire row click to open Entries/Exits popup (ignore clicks on input/button/label/link)
-  container.querySelectorAll('.holding-row').forEach((row) => {
-    row.addEventListener('click', (e) => {
-      if (e.target.closest('input, button, label, a')) return;
-      onViewHoldingHistory?.(row.dataset.holdingSymbol);
+  // Wire Qty click to open Entries/Exits popup
+  container.querySelectorAll('.qty-history-trigger').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onViewHoldingHistory?.(btn.dataset.holdingSymbol);
     });
   });
 
@@ -552,6 +598,14 @@ export function renderPortfolioView(
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       onEditHolding?.(btn.dataset.editHolding);
+    });
+  });
+
+  // Wire Alert button on each holding
+  container.querySelectorAll('.btn-alert-holding').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onOpenPriceAlert?.(btn.dataset.alertHolding);
     });
   });
 

@@ -362,6 +362,44 @@
     </div>
   </div>
 
+  <!-- Modal 6: Price Alert -->
+  <div id="modal-price-alert" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full sm:max-w-sm rounded-t-2xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-xl">
+      <div class="flex items-center justify-between mb-1">
+        <h3 id="alert-modal-title" class="text-base font-bold">Price Alert</h3>
+        <button id="btn-close-alert-modal" type="button" class="text-slate-400 hover:text-slate-600 text-lg">✕</button>
+      </div>
+      <p id="alert-modal-subtitle" class="text-xs text-slate-500 dark:text-slate-400 mb-4 tabular-nums"></p>
+      <form id="price-alert-form" class="space-y-3">
+        <input id="alert-symbol" type="hidden" />
+        <input id="alert-exchange" type="hidden" />
+        <div>
+          <label for="alert-condition" class="block text-xs font-medium mb-1">Trigger when LTP is</label>
+          <select id="alert-condition"
+            class="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+            <option value="ABOVE">Greater than alert price (&gt;)</option>
+            <option value="BELOW">Less than alert price (&lt;)</option>
+          </select>
+        </div>
+        <div>
+          <label for="alert-price" class="block text-xs font-medium mb-1">Alert Price (₹)</label>
+          <input id="alert-price" type="number" step="0.05" min="0.05" required placeholder="e.g. 250.00"
+            class="w-full px-3 py-2 text-sm tabular-nums rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-2">
+          <button id="btn-delete-alert" type="button"
+            class="hidden px-3 py-2 rounded-lg text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-200 transition">
+            Delete Alert
+          </button>
+          <button type="submit"
+            class="ml-auto px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition">
+            Save Alert
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="hidden"></div>
 

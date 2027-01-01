@@ -9,6 +9,7 @@ import {
   addCapitalEntry,
   deleteCapitalEntry,
   upsertPositionRisk,
+  upsertPriceAlert,
   refreshPricesIfNeeded,
   addFollowUpNote,
   deleteFollowUpNote,
@@ -193,6 +194,7 @@ function renderActiveView() {
       onOpenCapitalModal: openCapitalModal,
       onAddTrade: () => openTradeModal(null),
       onEditHolding: openEditHoldingModal,
+      onOpenPriceAlert: openPriceAlertModal,
       onViewHoldingHistory: (symbol) => openHistoryModal(symbol, 'holding'),
     });
   } else {
@@ -647,6 +649,90 @@ async function handleNoteSubmit(e) {
   }
 }
 
+// --- Modal 6: Price Alert ---
+function openPriceAlertModal(symbol) {
+  const holding = state.portfolio?.holdings.find((h) => h.symbol === symbol);
+  if (!holding) return;
+
+  $('alert-modal-title').textContent = `Price Alert — ${holding.symbol}`;
+  $('alert-modal-subtitle').textContent = `Current LTP: ${formatINR(holding.ltp)}`;
+  $('alert-symbol').value = holding.symbol;
+  $('alert-exchange').value = holding.exchange || 'NSE';
+  $('alert-condition').value = holding.alertCondition || 'ABOVE';
+  $('alert-price').value = holding.alertPrice ? String(holding.alertPrice) : '';
+
+  const delBtn = $('btn-delete-alert');
+  if (holding.hasPriceAlert) {
+    delBtn.classList.remove('hidden');
+  } else {
+    delBtn.classList.add('hidden');
+  }
+
+  $('modal-price-alert').classList.remove('hidden');
+  $('alert-price').focus();
+}
+
+function closePriceAlertModal() {
+  $('modal-price-alert').classList.add('hidden');
+}
+
+async function handlePriceAlertSubmit(e) {
+  e.preventDefault();
+  const symbol = $('alert-symbol').value;
+  const exchange = $('alert-exchange').value;
+  const alertCondition = $('alert-condition').value;
+  const alertPrice = Number($('alert-price').value);
+  if (!(alertPrice > 0)) {
+    showToast('Enter a valid alert price.', true);
+    return;
+  }
+
+  const holding = state.portfolio?.holdings.find((h) => h.symbol === symbol);
+  const currentSL = holding?.currentSL || 0;
+
+  try {
+    const saved = await upsertPriceAlert(state.user.id, symbol, exchange, {
+      alertPrice,
+      alertCondition,
+      currentSL,
+    });
+    const idx = state.positionRisk.findIndex((r) => normalizeSymbol(r.symbol) === symbol);
+    if (idx >= 0) state.positionRisk[idx] = saved;
+    else state.positionRisk.push(saved);
+
+    recomputePortfolio();
+    renderActiveView();
+    closePriceAlertModal();
+    showToast(`Price alert set for ${symbol}`);
+  } catch (err) {
+    showToast(err.message || 'Failed to save price alert', true);
+  }
+}
+
+async function handleDeletePriceAlert() {
+  const symbol = $('alert-symbol').value;
+  const exchange = $('alert-exchange').value;
+  const holding = state.portfolio?.holdings.find((h) => h.symbol === symbol);
+  const currentSL = holding?.currentSL || 0;
+
+  try {
+    const saved = await upsertPriceAlert(state.user.id, symbol, exchange, {
+      alertPrice: null,
+      alertCondition: null,
+      currentSL,
+    });
+    const idx = state.positionRisk.findIndex((r) => normalizeSymbol(r.symbol) === symbol);
+    if (idx >= 0) state.positionRisk[idx] = saved;
+
+    recomputePortfolio();
+    renderActiveView();
+    closePriceAlertModal();
+    showToast(`Price alert removed for ${symbol}`);
+  } catch (err) {
+    showToast(err.message || 'Failed to remove price alert', true);
+  }
+}
+
 // --- Modal: Capital Ledger ---
 function renderCapitalList() {
   const listEl = $('capital-list');
@@ -882,6 +968,11 @@ async function bootstrap() {
   $('btn-notes')?.addEventListener('click', openNotesModal);
   $('btn-close-notes-modal')?.addEventListener('click', closeNotesModal);
   $('notes-form')?.addEventListener('submit', handleNoteSubmit);
+
+  // Wire Price Alert Modal
+  $('btn-close-alert-modal')?.addEventListener('click', closePriceAlertModal);
+  $('price-alert-form')?.addEventListener('submit', handlePriceAlertSubmit);
+  $('btn-delete-alert')?.addEventListener('click', handleDeletePriceAlert);
 
   // Wire Capital Modal
   $('btn-close-capital-modal').addEventListener('click', closeCapitalModal);
