@@ -26,7 +26,11 @@ input[type='number'].no-spinner {
   -moz-appearance: textfield;
 }
 
-/* Safe area padding for mobile bottom navigation */
+/* Safe area padding for iOS notch / Dynamic Island & mobile bottom navigation */
+.ios-safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
 @media (max-width: 767px) {
   .mobile-pb-safe {
     padding-bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
